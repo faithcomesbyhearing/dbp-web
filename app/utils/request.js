@@ -1,6 +1,8 @@
 import axios from 'axios';
 import isEmpty from 'lodash/isEmpty';
 
+axios.defaults.headers.common['ngrok-skip-browser-warning'] = 'true';
+
 const parseJSON = (res) => res.data;
 
 const checkStatus = (res) => {

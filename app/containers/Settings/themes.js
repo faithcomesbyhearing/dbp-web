@@ -62,8 +62,12 @@ export const applyFontFamilyToClass = async (name, className) => {
 		const existingClassStyle = document.querySelector(
 			`style[${DATA_FONT_CLASS_FAMILY_ID}="${className}"]`,
 		);
+		// Skip only if the rule already targets this exact font, otherwise replace it
 		if (existingClassStyle) {
-			return;
+			if (existingClassStyle.textContent.includes(`'${name}'`)) {
+				return;
+			}
+			existingClassStyle.remove();
 		}
 
 		// Apply the new font family to the specific class
@@ -184,13 +188,11 @@ export async function injectFont(font) {
 			name,
 			`url("data:${mime};base64,${data}") format('${fmt}')`,
 		);
+		// A resolved load() already guarantees the font parsed successfully;
+		// document.fonts.check() is unreliable (esp. for script fonts) and shouldn't gate on it.
 		await face.load();
 		document.fonts.add(face);
-
-		if (document.fonts.check(`1em "${name}"`)) {
-			return true;
-		}
-		// If check fails, fall through to binary path
+		return true;
 		} catch (err) {
 			console.warn(`FontFace(data URI) failed for "${name}":`, err); // eslint-disable-line no-console
 			// continue to next strategy
@@ -206,9 +208,7 @@ export async function injectFont(font) {
 			const face = new FontFace(name, binary);
 			await face.load();
 			document.fonts.add(face);
-			if (document.fonts.check(`1em "${name}"`)) {
-				return true;
-			}
+			return true;
 		} catch (err) {
 			console.warn(`FontFace(binary) failed for "${name}":`, err); // eslint-disable-line no-console
 		}

@@ -131,23 +131,50 @@ JesusFilm.getInitialProps = async (context) => {
 	}
 
 	try {
-		// Data fetching using apiProxy
-		const jfResponse = await apiProxy.get('/arclight/jesus-film/languages', {
-			iso,
-		});
+		let jfResponse;
+		let videoObject;
+
+		if (req) {
+			// Server-side: build full URLs directly — apiProxy uses relative URLs
+			// which axios cannot resolve in a Node.js context
+			const { serverCachedFetch } = require('../app/utils/serverCachedFetch');
+			const baseUrl = process.env.BASE_API_ROUTE;
+			const apiKey = process.env.DBP_API_KEY;
+
+			const jfResult = await serverCachedFetch(
+				{ url: `${baseUrl}/arclight/jesus-film/languages?iso=${iso}&key=${apiKey}&v=4` },
+				true,
+			);
+			jfResponse = jfResult.data;
+
+			const arclightId = jfResponse[iso];
+			if (arclightId) {
+				const chaptersResult = await serverCachedFetch(
+					{ url: `${baseUrl}/arclight/jesus-film/chapters?arclight_id=${arclightId}&key=${apiKey}&v=4` },
+					true,
+				);
+				videoObject = chaptersResult.data;
+			}
+		} else {
+			// Client-side navigation: apiProxy builds absolute URLs via window.location
+			jfResponse = await apiProxy.get('/arclight/jesus-film/languages', { iso });
+			const arclightId = jfResponse[iso];
+			if (arclightId) {
+				videoObject = await apiProxy.get('/arclight/jesus-film/chapters', {
+					arclight_id: arclightId,
+				});
+			}
+		}
 
 		const arclightId = jfResponse[iso];
-		const videoObject = await apiProxy.get('/arclight/jesus-film/chapters', {
-			arclight_id: arclightId,
-		});
 
 		// Number from arclight is 7673792 so use that as a default
-		const duration = videoObject.duration_in_milliseconds
+		const duration = videoObject?.duration_in_milliseconds
 			? videoObject.duration_in_milliseconds / 1000
 			: 7673792 / 1000;
 
-		// This is constructed server-side so the key is not exposed to the client
-		const hlsStream = arclightId ? apiProxy.buildProxyUrl(`/arclight/jesus-film?arclight_id=${arclightId}`) : '';
+		// /api/ prefix routes through the Next.js proxy, keeping the API key server-side
+		const hlsStream = arclightId ? apiProxy.buildProxyUrl(`/api/arclight/jesus-film?arclight_id=${arclightId}`) : '';
 
 		return {
 			routeLocation,

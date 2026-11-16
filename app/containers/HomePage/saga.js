@@ -150,7 +150,7 @@ export function* getBookMetadata({ bibleId }) {
 	try {
 		const response = yield call(apiProxy.get, `/bibles/${bibleId}/book`);
 		const testaments = response.data.reduce(
-			(a, c) => ({ ...a, [c.id]: c.book_testament }),
+			(a, c) => ({ ...a, [c.id]: c.testament || c.book_testament }),
 			{},
 		);
 

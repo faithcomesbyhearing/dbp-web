@@ -1,5 +1,10 @@
 export default ({ textId, bookId, chapter, nextVerse, isHref, audioType }) => {
-	const baseUrl = isHref ? '/app?' : '/bible';
+	const isEmbed =
+		typeof window !== 'undefined' &&
+		window.location.pathname.startsWith('/audioplayer');
+	const baseUrl = isHref
+		? isEmbed ? '/audioplayer?' : '/app?'
+		: isEmbed ? '/audioplayer/bible' : '/bible';
 	const params = audioType
 		? `${isHref ? '&' : '?'}audio_type=${audioType}`
 		: '';

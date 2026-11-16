@@ -414,6 +414,19 @@ Disallow: /
 			app.render(req, res, actualPage, queryParams);
 		});
 
+		server.get('/audioplayer/bible/:bibleId/:bookId/:chapter', (req, res) => {
+			const bookId = checkBookId(req.params.bookId);
+			const chapter =
+				isNaN(parseInt(req.params.chapter, 10)) || !req.params.chapter
+					? '1'
+					: req.params.chapter;
+			renderAndCache(req, res, '/audioplayer', {
+				bibleId: req.params.bibleId,
+				bookId,
+				chapter,
+			});
+		});
+
 		server.get('/bible/:bibleId/:bookId/:chapter', (req, res, nextP) => {
 			const actualPage = '/app';
 			const bookId = checkBookId(req.params.bookId);

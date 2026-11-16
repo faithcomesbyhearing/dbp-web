@@ -38,7 +38,10 @@ export default async ({ idsForBookMetadata }) => {
 		}, []),
 		'book_id',
 	)
-		.map((book) => ({ ...book, hasVideo: !!booksWithVideo[book.book_id] }))
+		.map((book) => ({
+			...book,
+			hasVideo: !!booksWithVideo[book.book_id],
+		}))
 		.sort((a, b) => (a.book_order > b.book_order ? 1 : -1));
 
 	return [dataWithoutDuplicates, allMetadata];
