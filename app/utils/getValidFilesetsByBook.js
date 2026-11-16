@@ -54,6 +54,7 @@ const getValidFilesetsByBook = (
 		// 1. If the Fileset testament is NTP, it will only be considered valid if the testament of the book is also NT.
 		// 2. A Fileset with a testament code of C is considered valid because it includes both the Old and New Testaments.
 		//    This is because the C size code denotes a fileset that includes content from both testaments.
+		// 3. AP (Apocrypha) and DC (Deuterocanon) books are matched with OT filesets.
 		const filesetMetadata =
 			idsForBookMetadataIndexed[fileset.id]?.[fileset.type];
 
@@ -66,13 +67,17 @@ const getValidFilesetsByBook = (
 		const isMatchingTestament = filesetMetadata.testament.includes(
 			book.testament,
 		);
+		// Treat AP and DC books as OT for fileset matching
+		const isApocryphaMatchingOT =
+			(book.testament === 'AP' || book.testament === 'DC') &&
+			filesetMetadata.testament.includes('OT');
 		const isCovenantTestament =
 			FILESET_SIZE_STORIES === filesetMetadata.testament &&
 			book.testament === BOOK_COVENANT_TESTAMENT;
 		const isBookAllowed = filesetMetadata.booksAllowed[book.book_id];
 
 		return (
-			(isCompleteTestament || isMatchingTestament || isCovenantTestament) &&
+			(isCompleteTestament || isMatchingTestament || isApocryphaMatchingOT || isCovenantTestament) &&
 			isBookAllowed
 		);
 	});
