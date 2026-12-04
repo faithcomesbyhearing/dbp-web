@@ -219,10 +219,12 @@ export function* sendResetPassword({ password, userAccessToken, email }) {
 			},
 		);
 
-		yield put({
-			type: USER_LOGGED_IN,
-			userId: response.id,
-			userProfile: response,
+		// The reset answer carries no user token, and a session needs one: sign
+		// in with the new password, which keeps the token like any sign-in
+		yield call(sendLoginForm, {
+			email: response.email || email,
+			password,
+			stay: false,
 		});
 		document.cookie = `bible_is_email=${response.email};path=/`;
 		document.cookie = `bible_is_name=${response.name};path=/`;

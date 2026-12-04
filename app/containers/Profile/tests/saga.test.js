@@ -2,6 +2,7 @@ import { call, put, takeLatest } from 'redux-saga/effects';
 import apiProxy from '../../../utils/apiProxy';
 import defaultSaga, {
 	sendLoginForm,
+	sendResetPassword,
 	signOut,
 	socialMediaLogin,
 } from '../saga';
@@ -110,5 +111,47 @@ describe('Profile saga: socialMediaLogin', () => {
 
 		expect(effect.payload.fn).toBe(apiProxy.get);
 		expect(effect.payload.args[0]).toBe(`/login/${driver}`);
+	});
+});
+
+describe('Profile saga: sendResetPassword', () => {
+	it('signs in with the new password, so the session gets a user token', () => {
+		const gen = sendResetPassword({
+			email: 'reader@example.com',
+			password: 'not-a-real-password',
+			userAccessToken: 'reset-id',
+		});
+		const effect = gen.next().value;
+		expect(effect.payload.fn).toBe(apiProxy.post);
+		expect(effect.payload.args[0]).toBe('/users/password/reset');
+
+		// The API's answer to a reset: the user, without a token
+		expect(
+			gen.next({ id: 'abc123', email: 'reader@example.com', name: 'R' }).value,
+		).toEqual(
+			call(sendLoginForm, {
+				email: 'reader@example.com',
+				password: 'not-a-real-password',
+				stay: false,
+			}),
+		);
+	});
+
+	it('no longer marks the user signed in from the reset answer', () => {
+		const gen = sendResetPassword({
+			email: 'reader@example.com',
+			password: 'not-a-real-password',
+			userAccessToken: 'reset-id',
+		});
+		gen.next();
+		const next = gen.next({ id: 'abc123', email: 'reader@example.com' }).value;
+
+		expect(next).not.toEqual(
+			put({
+				type: USER_LOGGED_IN,
+				userId: 'abc123',
+				userProfile: { id: 'abc123', email: 'reader@example.com' },
+			}),
+		);
 	});
 });
