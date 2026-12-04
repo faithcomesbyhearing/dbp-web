@@ -24,6 +24,9 @@ const {
 const {
 	createApiProxyMiddleware,
 } = require('./app/utils/apiProxyMiddleware.js');
+const {
+	createSocialCallbackHandler,
+} = require('./app/utils/socialSignIn.js');
 const app = next({ dev });
 const handle = app.getRequestHandler();
 
@@ -62,8 +65,8 @@ app
 			}),
 		);
 
-		// TODO: Ask api team for the redirect for oauth be to /oauth instead of just /
-		// Then I can move all of the extra logic out of this route which is really gross
+		// Sends the reader to the first Bible in their browser's language. A social
+		// sign-in's ?code= is not read here (see app/utils/socialSignIn.js).
 		server.get('/', async (req, res) => {
 			let languageIso = 'eng';
 			let redirectPath = '/bible/EN1ESV/MAT/1';
@@ -110,23 +113,7 @@ app
 				}
 			}
 
-			if (req.query.code) {
-				// Get encrypted string of user data
-				const encryptedData = req.query.code;
-				const userString = Buffer.from(encryptedData, 'base64').toString(
-					'ascii',
-				);
-				const userArray = userString.split(',');
-
-				res.redirect(
-					302,
-					`${redirectPath}?user_id=${userArray[0]}&user_email=${
-						userArray[1]
-					}&user_name=${userArray[2]}`,
-				);
-			} else {
-				res.redirect(302, redirectPath);
-			}
+			res.redirect(302, redirectPath);
 		});
 
 		// Cache clearing endpoint - only available in development/staging environments
@@ -141,18 +128,8 @@ app
 			});
 		}
 
-		server.get('/oauth', (req, res) => {
-			const userString = Buffer.from(req.query.code, 'base64').toString(
-				'ascii',
-			);
-			const userArray = userString.split(',');
-			res.redirect(
-				302,
-				`/bible/ENGESV/MAT/1?user_id=${userArray[0]}&user_email=${
-					userArray[1]
-				}&user_name=${userArray[2]}`,
-			);
-		});
+		// The return from a social sign-in: never signs anyone in from the URL
+		server.get('/oauth', createSocialCallbackHandler());
 
 		const sitemapOptions = {
 			root: `${__dirname}/public/sitemaps/`,
@@ -272,21 +249,8 @@ Disallow: /
 				bookId,
 				chapter,
 			};
-			const userParams = {};
-
 			if (bookId !== req.params.bookId) {
 				res.redirect(302, `/bible/${req.params.bibleId}/${bookId}/${chapter}`);
-			} else if (
-				req.query.user_id &&
-				req.query.user_email &&
-				req.query.user_name
-			) {
-				userParams.userId = req.query.user_id;
-				userParams.userEmail = req.query.user_email;
-				userParams.userName = req.query.user_name;
-
-				// Remove all the query data so it doesn't appear in the url
-				req.query = {};
 			}
 
 			if (
@@ -294,7 +258,7 @@ Disallow: /
 				!req.originalUrl.includes('/public') &&
 				!queryParams.verse
 			) {
-				renderAndCache(req, res, actualPage, { ...queryParams, ...userParams });
+				renderAndCache(req, res, actualPage, queryParams);
 			} else {
 				nextP();
 			}

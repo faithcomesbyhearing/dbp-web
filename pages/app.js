@@ -250,10 +250,12 @@ AppContainer.getInitialProps = async (context) => {
 		bibleId = 'ENGESV',
 		verse,
 		token,
-		userId: reqUserId,
-		userEmail = '',
-		userName = '',
 	} = context.query;
+	// Who is signed in comes only from the session (see app/utils/userSession.js),
+	// never from the URL: anyone can write a user id into a link
+	const reqUserId = '';
+	const userEmail = '';
+	const userName = '';
 	const userProfile = {
 		userId: reqUserId,
 		email: userEmail,
@@ -326,17 +328,6 @@ AppContainer.getInitialProps = async (context) => {
 		initialVolume =
 			cookieData.bible_is_volume === 0 ? 0 : cookieData.bible_is_volume || 1;
 		initialPlaybackRate = cookieData.bible_is_playbackrate || 1;
-
-		// Handle oauth code if there is one
-		if (cookieData.bible_is_cb_code && cookieData.bible_is_provider) {
-			await fetch(
-				`${process.env.BASE_API_ROUTE}/login/${
-					cookieData.bible_is_provider
-				}/callback?v=4&project_id=${process.env.NOTES_PROJECT_ID}&key=${
-					process.env.DBP_API_KEY
-				}&alt_url=true&code=${cookieData.bible_is_cb_code}`,
-			).then((body) => body.data);
-		}
 
 		isFromServer = false;
 	} else if (typeof document !== 'undefined' && document.cookie) {

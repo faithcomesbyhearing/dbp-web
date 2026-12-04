@@ -1,5 +1,6 @@
 import { takeLatest, call, all, put } from 'redux-saga/effects';
 import apiProxy from '../../utils/apiProxy';
+import { isSocialProvider } from '../../utils/userSession';
 import {
 	CHANGE_PICTURE,
 	LOGIN_ERROR,
@@ -307,6 +308,10 @@ export function* deleteUser({ userId }) {
 }
 
 export function* socialMediaLogin({ driver }) {
+	// Only the providers the site offers ever go into a URL
+	if (!isSocialProvider(driver)) {
+		return;
+	}
 	const params = {
 		project_id: process.env.NOTES_PROJECT_ID,
 	};

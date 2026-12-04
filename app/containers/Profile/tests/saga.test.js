@@ -1,6 +1,10 @@
 import { call, put, takeLatest } from 'redux-saga/effects';
 import apiProxy from '../../../utils/apiProxy';
-import defaultSaga, { sendLoginForm, signOut } from '../saga';
+import defaultSaga, {
+	sendLoginForm,
+	signOut,
+	socialMediaLogin,
+} from '../saga';
 import { LOG_OUT, LOGIN_ERROR, USER_LOGGED_IN } from '../constants';
 
 describe('Profile saga: sign-in and sign-out', () => {
@@ -90,5 +94,21 @@ describe('Profile saga: sign-in and sign-out', () => {
 
 			expect(effects).toContainEqual(takeLatest(LOG_OUT, signOut));
 		});
+	});
+});
+
+describe('Profile saga: socialMediaLogin', () => {
+	it.each(['github', 'bitbucket', 'Facebook', '../users', '', undefined])(
+		'refuses provider %p before any request',
+		(driver) => {
+			expect(socialMediaLogin({ driver }).next().done).toBe(true);
+		},
+	);
+
+	it.each(['google', 'facebook'])('asks the API for the %s page', (driver) => {
+		const effect = socialMediaLogin({ driver }).next().value;
+
+		expect(effect.payload.fn).toBe(apiProxy.get);
+		expect(effect.payload.args[0]).toBe(`/login/${driver}`);
 	});
 });

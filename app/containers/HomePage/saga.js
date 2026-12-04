@@ -5,6 +5,7 @@ import get from 'lodash/get';
 import uniqWith from 'lodash/uniqWith';
 import Router from 'next/router';
 import apiProxy from '../../utils/apiProxy';
+import { isSocialProvider } from '../../utils/userSession';
 import geFilesetsForBible from '../../utils/geFilesetsForBible';
 import {
 	getNotesForChapter,
@@ -1110,6 +1111,10 @@ export function* getCopyrightSaga({ filesetIds }) {
 }
 
 export function* createSocialUser({ provider }) {
+	// Only the providers the site offers ever go into a URL
+	if (!isSocialProvider(provider)) {
+		return;
+	}
 	const params = {
 		project_id: process.env.NOTES_PROJECT_ID,
 	};
@@ -1120,13 +1125,7 @@ export function* createSocialUser({ provider }) {
 	try {
 		const response = yield call(apiProxy.get, `/login/${provider}`, params);
 		if (response.data.redirect_url) {
-			// only let provider cookie be set for 15 minutes
-			const mins = 1000 * 60 * 15;
-			document.cookie = `bible_is_provider=${
-				response.data.provider_id
-			}; expires=${new Date(
-				new Date().getTime() + mins,
-			).toUTCString()}; path=/`;
+			// No provider cookie: the provider is never read back from the browser
 			Router.replace(response.data.redirect_url);
 		}
 	} catch (err) {
