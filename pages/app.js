@@ -38,6 +38,8 @@ import geFilesetsForBible from '../app/utils/geFilesetsForBible';
 import fetchBibleData from '../app/utils/fetchBibleData';
 import hasFilesetVideo from '../app/utils/hasFilesetVideo';
 import removeStoriesFilesets from '../app/utils/removeStoriesFilesets';
+import { hasSignedInMarker, readUserToken } from '../app/utils/userSession';
+import { logout } from '../app/containers/Profile/actions';
 import {
 	FILESET_TYPE_TEXT_PLAIN,
 	FILESET_TYPE_TEXT_JSON,
@@ -83,8 +85,18 @@ function AppContainer(props) {
 			);
 			localStorage.setItem('reducerVersion', REDUX_PERSIST.reducerVersion);
 		}
-		// If undefined gets stored in local storage it cannot be parsed so I have to compare strings
-		if (props?.userProfile?.userId) {
+		// A session needs the user token, which the server keeps in an HttpOnly
+		// cookie and marks with bible_is_signed_in. A sign-in kept from before the
+		// token, or whose token has ended, is cleared: the user signs in again.
+		if (!hasSignedInMarker(document.cookie)) {
+			if (
+				props?.userProfile?.userId ||
+				sessionStorage?.getItem('bible_is_user_id') ||
+				localStorage.getItem('bible_is_user_id')
+			) {
+				props.dispatch(logout());
+			}
+		} else if (props?.userProfile?.userId) {
 			props.dispatch({
 				type: 'GET_INITIAL_ROUTE_STATE_PROFILE',
 				profile: {
@@ -298,9 +310,10 @@ AppContainer.getInitialProps = async (context) => {
 			// Avatar is a placeholder for when we actually build the rest of that functionality
 			userProfile.avatar = '';
 		} else if (!userId) {
-			// Authentication Information
-			userId = cookieData.bible_is_user_id || '';
-			isAuthenticated = !!cookieData.bible_is_user_id;
+			// Authentication Information: only with the user token's cookie
+			userId =
+				(readUserToken(req.headers.cookie) && cookieData.bible_is_user_id) || '';
+			isAuthenticated = !!userId;
 			// User Profile
 			userProfile.email = cookieData.bible_is_email || '';
 			userProfile.nickname = cookieData.bible_is_name || '';
@@ -343,9 +356,12 @@ AppContainer.getInitialProps = async (context) => {
 			// Avatar is a placeholder for when we actually build the rest of that functionality
 			userProfile.avatar = '';
 		} else if (!userId) {
-			// Authentication Information
-			userId = localStorage.getItem('bible_is_user_id') || '';
-			isAuthenticated = !!localStorage.getItem('bible_is_user_id') || '';
+			// Authentication Information: only while a session exists
+			userId =
+				(hasSignedInMarker(document.cookie) &&
+					localStorage.getItem('bible_is_user_id')) ||
+				'';
+			isAuthenticated = !!userId;
 			// User Profile
 			userProfile.email = localStorage.getItem('bible_is_user_email') || '';
 			userProfile.nickname = localStorage.getItem('bible_is_user_name') || '';
