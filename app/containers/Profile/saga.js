@@ -18,6 +18,7 @@ import {
 	UPDATE_USER_INFORMATION,
 	DELETE_USER_SUCCESS,
 	DELETE_USER_ERROR,
+	LOG_OUT,
 } from './constants';
 
 export function* sendSignUpForm({
@@ -82,9 +83,12 @@ export function* sendLoginForm({ password, email, stay }) {
 	};
 
 	try {
+		// The proxy keeps the user token in an HttpOnly cookie (for 30 days when
+		// the user stays signed in) and takes it out of the answer
 		const response = yield call(apiProxy.post, '/login', options, {
 			pretty: true,
 			project_id: process.env.NOTES_PROJECT_ID,
+			stay_signed_in: stay ? 'true' : undefined,
 		});
 		if (response.error) {
 			yield put({ type: LOGIN_ERROR, message: response.error.message });
@@ -324,6 +328,17 @@ export function* socialMediaLogin({ driver }) {
 	}
 }
 
+// Revokes the user token at the API and clears the session cookies
+export function* signOut() {
+	try {
+		yield call(apiProxy.post, '/logout');
+	} catch (err) {
+		if (process.env.NODE_ENV === 'development') {
+			console.error(err); // eslint-disable-line no-console
+		}
+	}
+}
+
 // Individual exports for testing
 export default function* defaultSaga() {
 	yield all([
@@ -336,5 +351,6 @@ export default function* defaultSaga() {
 		takeLatest(UPDATE_EMAIL, updateEmail),
 		takeLatest(SOCIAL_MEDIA_LOGIN, socialMediaLogin),
 		takeLatest(CHANGE_PICTURE, changePicture),
+		takeLatest(LOG_OUT, signOut),
 	]);
 }
