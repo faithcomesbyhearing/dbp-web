@@ -1,5 +1,6 @@
 import {
 	SOCIAL_PROVIDERS,
+	STAY_SIGNED_IN_MS,
 	endSession,
 	hasSignedInMarker,
 	isSocialProvider,
@@ -59,11 +60,20 @@ describe('userSession', () => {
 	});
 
 	describe('isSocialProvider', () => {
-		it('accepts only the providers the site offers', () => {
-			expect(SOCIAL_PROVIDERS).toEqual(['google', 'facebook']);
-			expect(isSocialProvider('google')).toBe(true);
-			expect(isSocialProvider('facebook')).toBe(true);
-			['github', 'bitbucket', 'Google', 'google/../x', '', undefined, null, 1].forEach(
+		it('accepts no provider while social sign-in is off', () => {
+			expect(SOCIAL_PROVIDERS).toEqual([]);
+			[
+				'google',
+				'facebook',
+				'github',
+				'bitbucket',
+				'Google',
+				'google/../x',
+				'',
+				undefined,
+				null,
+				1,
+			].forEach(
 				(provider) => expect(isSocialProvider(provider)).toBe(false),
 			);
 		});
@@ -88,11 +98,12 @@ describe('userSession', () => {
 			});
 		});
 
-		it('keeps a "stay signed in" session for 30 days', () => {
+		it('keeps a "stay signed in" session for 90 days', () => {
 			expect(
 				sessionCookieOptions({ httpOnly: true, secure: true, persistent: true })
 					.maxAge,
-			).toBe(30 * 24 * 60 * 60 * 1000);
+			).toBe(90 * 24 * 60 * 60 * 1000);
+			expect(STAY_SIGNED_IN_MS).toBe(7776000000);
 		});
 
 		it('refuses a token not in the API form', () => {

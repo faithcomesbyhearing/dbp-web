@@ -87,8 +87,6 @@ const USER_REQUESTS = [
 	],
 	['POST', '/users?pretty=true&project_id=1', '/users', false, 'start'],
 	['POST', '/logout', '/logout', false, 'end'],
-	['GET', '/login/google?project_id=1', '/login/:provider', false, undefined],
-	['GET', '/login/facebook?project_id=1', '/login/:provider', false, undefined],
 	[
 		'POST',
 		'/users/password/email?project_id=1',
@@ -209,6 +207,11 @@ const REFUSED_USER_REQUESTS = [
 	['POST', '/users/password/reset/abc123'],
 	['GET', '/users/123/accounts'],
 	['GET', '/login'],
+	// Social sign-in is off: the provider pages are not forwarded
+	['GET', '/login/google'],
+	['GET', '/login/google?project_id=1'],
+	['GET', '/login/facebook'],
+	['GET', '/login/facebook?project_id=1&alt_url=true'],
 	['POST', '/login/google'],
 	['GET', '/login/github'],
 	['GET', '/login/bitbucket'],
@@ -419,10 +422,64 @@ describe('apiEndpointConfig', () => {
 					'/users/123/notes?api_token=abc&key=other&limit=5&KEY=x',
 					'GET',
 				).search,
-			).toBe('?limit=5&KEY=x');
+			).toBe('?limit=5');
 			expect(
 				resolveApiRequest('/bibles?key=other&api_token=abc', 'GET').search,
 			).toBe('');
+		});
+
+		it('drops the API debug parameter in any form', () => {
+			[
+				'/bibles?echo=1&language_code=6414',
+				'/bibles?echo[]=1&language_code=6414',
+				'/bibles?echo[x]=1&language_code=6414',
+				'/bibles?Echo=1&language_code=6414',
+				'/bibles?ECHO=1&language_code=6414',
+			].forEach((url) => {
+				const { search } = resolveApiRequest(url, 'GET');
+				expect(search).toBe('?language_code=6414');
+				expect(search.toLowerCase()).not.toContain('echo');
+			});
+		});
+
+		it('never forwards a method override the browser sends', () => {
+			[
+				'/login?_method=GET&pretty=true',
+				'/login?.method=GET&pretty=true',
+				'/login?%20method=GET&pretty=true',
+				'/login?[method=GET&pretty=true',
+				'/login?_METHOD=GET&pretty=true',
+				'/login?_method[]=GET&pretty=true',
+			].forEach((url) => {
+				const { search } = resolveApiRequest(url, 'POST');
+				expect(search).toBe('?pretty=true');
+				expect(search).not.toContain('method');
+			});
+		});
+
+		it('sends the profile picture with exactly one _method=PUT from the allow-list', () => {
+			['/users/123', '/users/123?_method=GET', '/users/123?_method=DELETE&_method=GET'].forEach(
+				(url) => {
+					const { search, endpoint } = resolveApiRequest(url, 'POST');
+					expect(endpoint.methodOverride).toBe('PUT');
+					expect(search).toBe('?_method=PUT');
+					expect(search.match(/_method=/g)).toHaveLength(1);
+				},
+			);
+			// No other route gets a method override
+			expect(resolveApiRequest('/users/123?_method=PUT', 'PUT').search).toBe('');
+			expect(
+				resolveApiRequest('/users/123/notes?_method=PUT', 'POST').search,
+			).toBe('');
+		});
+
+		it('drops names PHP would read as api_token', () => {
+			expect(
+				resolveApiRequest(
+					'/users/123/notes?api.token=a&api%20token=b&api[token=c&api_token[]=d&limit=5',
+					'GET',
+				).search,
+			).toBe('?limit=5');
 		});
 
 		it('reads stay_signed_in on a sign-in and never sends it on', () => {
@@ -524,8 +581,18 @@ describe('apiEndpointConfig', () => {
 			);
 			expect(matchesPattern('/bibles/:bible_id', '/bibles')).toBe(false);
 			expect(matchesPattern('/bibles/:bible_id', '/bibles/..')).toBe(false);
-			expect(matchesPattern('/login/:provider', '/login/google')).toBe(true);
-			expect(matchesPattern('/login/:provider', '/login/github')).toBe(false);
+			expect(
+				matchesPattern(
+					'/bibles/filesets/:fileset_id/:book_id/:chapter',
+					'/bibles/filesets/ENGESV/MAT/1',
+				),
+			).toBe(true);
+			expect(
+				matchesPattern(
+					'/bibles/filesets/:fileset_id/:book_id/:chapter',
+					'/bibles/filesets/ENGESV/MAT/one',
+				),
+			).toBe(false);
 		});
 
 		it('findAllowedEndpoint and isEndpointNoCache agree', () => {

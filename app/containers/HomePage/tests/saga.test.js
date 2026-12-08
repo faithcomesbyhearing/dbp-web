@@ -1,6 +1,4 @@
-import { call } from 'redux-saga/effects';
 import Router from 'next/router';
-import apiProxy from '../../../utils/apiProxy';
 import { createSocialUser } from '../saga';
 
 describe('HomePage saga: createSocialUser', () => {
@@ -26,38 +24,17 @@ describe('HomePage saga: createSocialUser', () => {
 		},
 	);
 
+	// Social sign-in is off: Google and Facebook are refused too
 	it.each(['google', 'facebook'])(
-		'starts a %s sign-in and opens the provider page',
+		'refuses %s while social sign-in is off, with no request and no cookie',
 		(provider) => {
 			const gen = createSocialUser({ provider });
-			const effect = gen.next().value;
+			const first = gen.next();
 
-			expect(effect).toEqual(
-				call(apiProxy.get, `/login/${provider}`, expect.any(Object)),
-			);
-			gen.next({
-				data: {
-					provider_id: provider,
-					redirect_url: 'https://accounts.example.com/o/oauth2/auth?x=1',
-				},
-			});
-
-			expect(Router.replace).toHaveBeenCalledWith(
-				'https://accounts.example.com/o/oauth2/auth?x=1',
-			);
+			expect(first.done).toBe(true);
+			expect(first.value).toBeUndefined();
+			expect(Router.replace).not.toHaveBeenCalled();
+			expect(document.cookie).not.toContain('bible_is_provider');
 		},
 	);
-
-	it('no longer keeps the provider in a cookie the browser could change', () => {
-		const gen = createSocialUser({ provider: 'google' });
-		gen.next();
-		gen.next({
-			data: {
-				provider_id: 'google',
-				redirect_url: 'https://accounts.example.com/o/oauth2/auth',
-			},
-		});
-
-		expect(document.cookie).not.toContain('bible_is_provider');
-	});
 });

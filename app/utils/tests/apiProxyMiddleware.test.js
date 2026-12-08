@@ -383,7 +383,7 @@ describe('apiProxyMiddleware', () => {
 			expect(res.statusCode).toBe(200);
 		});
 
-		it('forwards the profile picture as a file', async () => {
+		it('forwards the profile picture as a file, with the method override from the allow-list', async () => {
 			const form = new FormData();
 			form.append('avatar', Buffer.from('picture-bytes'), {
 				filename: 'me.png',
@@ -396,11 +396,19 @@ describe('apiProxyMiddleware', () => {
 				createResponse(),
 			);
 
-			const sent = fetchUpstream.mock.calls[0][0].data.getBuffer().toString();
+			const [axiosConfig] = fetchUpstream.mock.calls[0];
+			expect(axiosConfig.method).toBe('post');
+			const sent = axiosConfig.data.getBuffer().toString();
 			expect(sent).toContain('name="avatar"; filename="me.png"');
 			expect(sent).toContain('Content-Type: image/png');
 			expect(sent).toContain('picture-bytes');
-			expect(sent).toContain('name="_method"');
+			// The browser's _method is not forwarded in the body; the proxy
+			// adds the one override the allow-list names, once, in the URL
+			expect(sent).not.toContain('name="_method"');
+			expect(axiosConfig.url).toBe(
+				'http://api.test/users/123?_method=PUT&key=test-key&v=4',
+			);
+			expect(axiosConfig.url.match(/_method=/g)).toHaveLength(1);
 		});
 
 		it('answers 413 to a file over the limit and never calls the API', async () => {
@@ -470,7 +478,7 @@ describe('apiProxyMiddleware', () => {
 			});
 		});
 
-		it('keeps the session for 30 days when the user stays signed in', async () => {
+		it('keeps the session for 90 days when the user stays signed in', async () => {
 			const fetchUpstream = upstreamAnswer({ id: 'abc123', api_token: USER_TOKEN });
 			const { middleware } = createProxy({ fetchUpstream });
 			const res = createResponse();
@@ -482,9 +490,9 @@ describe('apiProxyMiddleware', () => {
 			expect(fetchUpstream.mock.calls[0][0].url).toBe(
 				'http://api.test/login?key=test-key&v=4',
 			);
-			const thirtyDays = 30 * 24 * 60 * 60 * 1000;
-			expect(res.cookies.dbp_user_token.options.maxAge).toBe(thirtyDays);
-			expect(res.cookies.bible_is_signed_in.options.maxAge).toBe(thirtyDays);
+			const ninetyDays = 90 * 24 * 60 * 60 * 1000;
+			expect(res.cookies.dbp_user_token.options.maxAge).toBe(ninetyDays);
+			expect(res.cookies.bible_is_signed_in.options.maxAge).toBe(ninetyDays);
 		});
 
 		it('keeps the token from a sign-up (the user is in data)', async () => {
@@ -550,6 +558,361 @@ describe('apiProxyMiddleware', () => {
 
 			expect(res.cookies.dbp_user_token.options.secure).toBe(false);
 			expect(res.cookies.dbp_user_token.options.httpOnly).toBe(true);
+		});
+	});
+
+	describe('reserved parameters on sign-in and sign-up', () => {
+		const RESERVED = {
+			social_provider_id: 'google',
+			social_provider_user_id: 'someone-else',
+			autocreate: '1',
+			format: 'xml',
+			reply: 'xml',
+			callback: 'steal',
+			jsonp: 'steal',
+		};
+		const RESERVED_NAMES = Object.keys(RESERVED);
+		const PATHS = ['/login', '/users'];
+
+		const expectNoReserved = (text) => {
+			RESERVED_NAMES.forEach((name) => expect(text).not.toContain(name));
+			['someone-else', 'steal', 'xml'].forEach((value) =>
+				expect(text).not.toContain(value),
+			);
+		};
+
+		PATHS.forEach((path) => {
+			it(`drops them from the query of POST ${path}, keeping pretty and project_id`, async () => {
+				const { middleware, fetchUpstream } = createProxy({
+					fetchUpstream: upstreamAnswer({ id: 'abc123' }),
+				});
+				const query = new URLSearchParams({
+					...RESERVED,
+					pretty: '1',
+					project_id: 'p1',
+				}).toString();
+				await send(middleware, `${path}?${query}`, 'POST', {
+					headers: { 'content-type': 'application/json' },
+					body: { email: 'reader@example.com', password: 'not-a-real-password' },
+				});
+
+				const [axiosConfig] = fetchUpstream.mock.calls[0];
+				expectNoReserved(axiosConfig.url);
+				expect(axiosConfig.url).toBe(
+					`http://api.test${path}?pretty=1&project_id=p1&key=test-key&v=4`,
+				);
+			});
+
+			it(`drops them from a JSON body of POST ${path}`, async () => {
+				const { middleware, fetchUpstream } = createProxy({
+					fetchUpstream: upstreamAnswer({ id: 'abc123' }),
+				});
+				await send(middleware, path, 'POST', {
+					headers: { 'content-type': 'application/json' },
+					body: {
+						email: 'reader@example.com',
+						password: 'not-a-real-password',
+						...RESERVED,
+					},
+				});
+
+				const [axiosConfig] = fetchUpstream.mock.calls[0];
+				expect(axiosConfig.data).toEqual({
+					email: 'reader@example.com',
+					password: 'not-a-real-password',
+				});
+			});
+
+			it(`drops them from a URL-encoded body of POST ${path}`, async () => {
+				const { middleware, fetchUpstream } = createProxy({
+					fetchUpstream: upstreamAnswer({ id: 'abc123' }),
+				});
+				await send(middleware, path, 'POST', {
+					headers: { 'content-type': 'application/x-www-form-urlencoded' },
+					body: {
+						email: 'reader@example.com',
+						password: 'not-a-real-password',
+						...RESERVED,
+					},
+				});
+
+				const [axiosConfig] = fetchUpstream.mock.calls[0];
+				expect(axiosConfig.data).toBe(
+					'email=reader%40example.com&password=not-a-real-password',
+				);
+			});
+
+			it(`drops them from a multipart body of POST ${path}`, async () => {
+				const { middleware, fetchUpstream } = createProxy({
+					fetchUpstream: upstreamAnswer({ id: 'abc123' }),
+				});
+				const form = new FormData();
+				form.append('email', 'reader@example.com');
+				form.append('password', 'not-a-real-password');
+				Object.entries(RESERVED).forEach(([name, value]) =>
+					form.append(name, value),
+				);
+				await middleware(
+					multipartRequest(path, 'POST', form, ''),
+					createResponse(),
+				);
+
+				const sent = fetchUpstream.mock.calls[0][0].data.getBuffer().toString();
+				expect(sent).toContain('name="email"');
+				expect(sent).toContain('name="password"');
+				expectNoReserved(sent);
+			});
+		});
+
+		it('drops names written the way PHP reads them (case, dots, spaces, brackets)', async () => {
+			const { middleware, fetchUpstream } = createProxy({
+				fetchUpstream: upstreamAnswer({ id: 'abc123' }),
+			});
+			await send(
+				middleware,
+				'/login?Format=xml&social.provider.id=x&autocreate%5B%5D=1&%20reply=xml&email=a',
+				'POST',
+				{
+					headers: { 'content-type': 'application/json' },
+					body: {
+						'social provider user id': 'x',
+						'CALLBACK': 'x',
+						'format[0]': 'xml',
+						email: 'reader@example.com',
+					},
+				},
+			);
+
+			const [axiosConfig] = fetchUpstream.mock.calls[0];
+			expect(axiosConfig.url).toBe('http://api.test/login?email=a&key=test-key&v=4');
+			expect(axiosConfig.data).toEqual({ email: 'reader@example.com' });
+		});
+
+		it('answers 502 and passes on no token when a sign-up answer is a string', async () => {
+			const xml = `<user><api_token>${USER_TOKEN}</api_token></user>`;
+			const fetchUpstream = jest.fn().mockResolvedValue({
+				status: 200,
+				headers: { 'content-type': 'text/xml' },
+				data: xml,
+			});
+			const { middleware } = createProxy({ fetchUpstream });
+			const res = await send(middleware, '/users', 'POST', {
+				headers: { 'content-type': 'application/json' },
+				body: { email: 'reader@example.com' },
+			});
+
+			expect(res.statusCode).toBe(502);
+			expect(JSON.stringify(res.body)).not.toContain(USER_TOKEN);
+			expect(res.sent).toBeUndefined();
+			expect(res.cookie).not.toHaveBeenCalled();
+			expect(res.headers['Cache-Control']).toBe('no-store');
+			// no session existed: the cookies are cleared
+			expect(res.clearCookie).toHaveBeenCalled();
+		});
+
+		it('answers 502 for a Buffer, an array or an empty answer, keeping an existing session', async () => {
+			const answers = [Buffer.from(USER_TOKEN), [{ api_token: USER_TOKEN }], null];
+			for (const data of answers) {
+				const fetchUpstream = upstreamAnswer(data);
+				const { middleware } = createProxy({ fetchUpstream });
+				const res = await send(middleware, '/login', 'POST', {
+					headers: {
+						'content-type': 'application/json',
+						cookie: TOKEN_COOKIE,
+					},
+					body: { email: 'reader@example.com' },
+				});
+
+				expect(res.statusCode).toBe(502);
+				expect(JSON.stringify(res.body)).not.toContain(USER_TOKEN);
+				expect(res.cookie).not.toHaveBeenCalled();
+				// a session existed: it is left as it was
+				expect(res.clearCookie).not.toHaveBeenCalled();
+			}
+		});
+	});
+
+	describe('body field names: plain and not reserved only', () => {
+		const KINDS = ['json', 'urlencoded', 'multipart'];
+		const SIGN_IN = {
+			email: 'reader@example.com',
+			password: 'not-a-real-password',
+		};
+		// Names that would change the API's method, in the forms PHP reads
+		const METHOD_FIELDS = {
+			_method: 'GET',
+			_METHOD: 'GET',
+			'_method[]': 'GET',
+			' _method': 'GET',
+			echo: '1',
+		};
+
+		// Sends the fields as a JSON, URL-encoded or multipart POST and returns
+		// the call the proxy made upstream
+		async function postFields(kind, url, fields, cookie = '') {
+			const { middleware, fetchUpstream } = createProxy({
+				fetchUpstream: upstreamAnswer({ id: 'abc123' }),
+			});
+			const res = createResponse();
+			if (kind === 'multipart') {
+				const form = new FormData();
+				Object.entries(fields).forEach(([name, value]) =>
+					form.append(name, value),
+				);
+				await middleware(multipartRequest(url, 'POST', form, cookie), res);
+			} else {
+				await middleware(
+					{
+						url,
+						method: 'POST',
+						headers: {
+							'content-type':
+								kind === 'json'
+									? 'application/json'
+									: 'application/x-www-form-urlencoded',
+							cookie,
+						},
+						body: { ...fields },
+					},
+					res,
+				);
+			}
+			expect(fetchUpstream).toHaveBeenCalledTimes(1);
+			return fetchUpstream.mock.calls[0][0];
+		}
+
+		// The forwarded body as text, and its field names
+		function sentBody(kind, data) {
+			if (kind === 'json') {
+				return { text: JSON.stringify(data), names: Object.keys(data) };
+			}
+			if (kind === 'urlencoded') {
+				return { text: data, names: [...new URLSearchParams(data).keys()] };
+			}
+			const text = data.getBuffer().toString();
+			return {
+				text,
+				names: [...text.matchAll(/name="([^"]*)"/g)].map((match) => match[1]),
+			};
+		}
+
+		describe.each(KINDS)('in a %s body', (kind) => {
+			it.each(['/login', '/users'])(
+				'forwards no method override on POST %s',
+				async (path) => {
+					const axiosConfig = await postFields(kind, path, {
+						...SIGN_IN,
+						...METHOD_FIELDS,
+					});
+
+					expect(axiosConfig.method).toBe('post');
+					expect(sentBody(kind, axiosConfig.data).names).toEqual([
+						'email',
+						'password',
+					]);
+					expect(axiosConfig.url).toBe(
+						`http://api.test${path}?key=test-key&v=4`,
+					);
+				},
+			);
+
+			it('forwards only the allow-list override on POST /users/123', async () => {
+				const axiosConfig = await postFields(
+					kind,
+					'/users/123?_method=GET',
+					{ name: 'Reader', ...METHOD_FIELDS },
+					TOKEN_COOKIE,
+				);
+
+				expect(axiosConfig.method).toBe('post');
+				expect(sentBody(kind, axiosConfig.data).names).toEqual(['name']);
+				expect(axiosConfig.url).toBe(
+					'http://api.test/users/123?_method=PUT&key=test-key&v=4',
+				);
+				expect(axiosConfig.url.match(/_method=/g)).toHaveLength(1);
+			});
+
+			it('forwards no social sign-in identity on POST /login', async () => {
+				const axiosConfig = await postFields(kind, '/login', {
+					...SIGN_IN,
+					'social[provider_id': 'synthetic-provider',
+					'social[provider_user_id': 'synthetic-provider-user',
+					'social.provider_id': 'synthetic-provider',
+					'social provider_id': 'synthetic-provider',
+					social_provider_id: 'synthetic-provider',
+					'social_provider_user_id[]': 'synthetic-provider-user',
+				});
+
+				const { text, names } = sentBody(kind, axiosConfig.data);
+				expect(names).toEqual(['email', 'password']);
+				expect(text).not.toContain('synthetic-provider');
+			});
+
+			it('forwards no browser token on a user route, and keeps the cookie token', async () => {
+				const axiosConfig = await postFields(
+					kind,
+					'/users/123/notes',
+					{
+						notes: 'text',
+						'api.token': 'synthetic-token-a',
+						'api token': 'synthetic-token-b',
+						'api[token': 'synthetic-token-c',
+						'api_token[]': 'synthetic-token-d',
+						API_TOKEN: 'synthetic-token-e',
+					},
+					TOKEN_COOKIE,
+				);
+
+				const { text, names } = sentBody(kind, axiosConfig.data);
+				expect(names).toEqual(['notes']);
+				expect(text).not.toContain('synthetic-token');
+				expect(axiosConfig.headers.Authorization).toBe(`Bearer ${USER_TOKEN}`);
+			});
+		});
+
+		it.each(['api[token', '_method', 'api_token', 'echo'])(
+			'drops a multipart file whose field name is %p',
+			async (fieldName) => {
+				const form = new FormData();
+				form.append('notes', 'text');
+				form.append(fieldName, Buffer.from('synthetic-file-bytes'), {
+					filename: 'x.png',
+					contentType: 'image/png',
+				});
+				const { middleware, fetchUpstream } = createProxy();
+				const res = createResponse();
+				await middleware(
+					multipartRequest('/users/123/notes', 'POST', form),
+					res,
+				);
+
+				const [axiosConfig] = fetchUpstream.mock.calls[0];
+				const sent = axiosConfig.data.getBuffer().toString();
+				expect(sent).toContain('name="notes"');
+				expect(sent).not.toContain(`name="${fieldName}"`);
+				expect(sent).not.toContain('synthetic-file-bytes');
+				expect(res.statusCode).toBe(200);
+			},
+		);
+
+		it('drops a _method file on the profile picture route and keeps one override', async () => {
+			const form = new FormData();
+			form.append('_method', Buffer.from('GET'), {
+				filename: 'm.txt',
+				contentType: 'text/plain',
+			});
+			const { middleware, fetchUpstream } = createProxy();
+			await middleware(
+				multipartRequest('/users/123', 'POST', form),
+				createResponse(),
+			);
+
+			const [axiosConfig] = fetchUpstream.mock.calls[0];
+			expect(axiosConfig.data.getBuffer().toString()).not.toContain(
+				'name="_method"',
+			);
+			expect(axiosConfig.url.match(/_method=/g)).toHaveLength(1);
+			expect(axiosConfig.url).toContain('_method=PUT');
 		});
 	});
 

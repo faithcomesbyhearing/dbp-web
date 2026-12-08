@@ -90,6 +90,11 @@ exports[`<Login /> component should match snapshot with expected props 1`] = `
     <section
       class="forgot-password"
     >
+      <p
+        class="social-sign-in-note"
+      >
+        Signed up with Google or Facebook? If your account has an email address, reset your password below to sign in with your email.
+      </p>
       <span
         class="link"
         id="reset-password-button"
@@ -100,21 +105,5 @@ exports[`<Login /> component should match snapshot with expected props 1`] = `
       </span>
     </section>
   </form>
-  <div
-    class="facebook"
-    id="facebook-login"
-    role="button"
-    tabindex="0"
-  >
-    Sign in with Facebook
-  </div>
-  <div
-    class="google"
-    id="google-login"
-    role="button"
-    tabindex="0"
-  >
-    Sign in with Google
-  </div>
 </DocumentFragment>
 `;

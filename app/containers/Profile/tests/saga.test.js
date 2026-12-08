@@ -106,12 +106,16 @@ describe('Profile saga: socialMediaLogin', () => {
 		},
 	);
 
-	it.each(['google', 'facebook'])('asks the API for the %s page', (driver) => {
-		const effect = socialMediaLogin({ driver }).next().value;
+	// Social sign-in is off: Google and Facebook are refused too
+	it.each(['google', 'facebook'])(
+		'refuses %s while social sign-in is off, before any request',
+		(driver) => {
+			const first = socialMediaLogin({ driver }).next();
 
-		expect(effect.payload.fn).toBe(apiProxy.get);
-		expect(effect.payload.args[0]).toBe(`/login/${driver}`);
-	});
+			expect(first.done).toBe(true);
+			expect(first.value).toBeUndefined();
+		},
+	);
 });
 
 describe('Profile saga: sendResetPassword', () => {
