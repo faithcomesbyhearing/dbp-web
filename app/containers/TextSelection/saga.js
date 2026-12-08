@@ -114,8 +114,6 @@ export function* getTexts({ languageCode, languageIso }) {
 				],
 			};
 		}
-		// 'https://api-dev.dbp4.org/arclight/jesus-film/languages?v=4&key=2024ce0fdb44517f53a2c255b3cd66f8' find arclight_id based on iso
-		// ('https://api-dev.dbp4.org/arclight/jesus-film?v=4&key=2024ce0fdb44517f53a2c255b3cd66f8&arclight_id=20538'); get m3u8
 	} catch (error) {
 		if (process.env.NODE_ENV === 'development') {
 			console.error('Trouble with Jesus Films', error); // eslint-disable-line no-console
