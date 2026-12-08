@@ -84,7 +84,7 @@ export function* sendLoginForm({ password, email, stay }) {
 	};
 
 	try {
-		// The proxy keeps the user token in an HttpOnly cookie (for 30 days when
+		// The proxy keeps the user token in an HttpOnly cookie (for 90 days when
 		// the user stays signed in) and takes it out of the answer
 		const response = yield call(apiProxy.post, '/login', options, {
 			pretty: true,

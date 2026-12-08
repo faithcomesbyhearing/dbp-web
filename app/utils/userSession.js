@@ -17,9 +17,9 @@ const USER_TOKEN_COOKIE = 'dbp_user_token';
 // Readable by the page: "1" while a session exists. Never holds the token.
 const SIGNED_IN_COOKIE = 'bible_is_signed_in';
 
-// "Stay signed in" keeps the session for 30 days; otherwise it ends when the
+// "Stay signed in" keeps the session for 90 days; otherwise it ends when the
 // browser closes. The API's tokens last a year, so the cookie ends first.
-const STAY_SIGNED_IN_MS = 30 * 24 * 60 * 60 * 1000;
+const STAY_SIGNED_IN_MS = 90 * 24 * 60 * 60 * 1000;
 
 // The API's user tokens are 60 letters and digits (Str::random(60)); anything
 // else in the cookie is ignored, so it can never change the header's form.
