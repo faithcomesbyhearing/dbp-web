@@ -23,8 +23,6 @@
  *     API and clears the session cookies
  */
 
-const { SOCIAL_PROVIDERS } = require('./userSession.js');
-
 const ENDPOINT_CONFIG = [
 	// Bible content (read only)
 	{
@@ -124,12 +122,6 @@ const ENDPOINT_CONFIG = [
 		cacheable: false,
 		session: 'end',
 		description: 'Sign out',
-	},
-	{
-		pattern: '/login/:provider',
-		method: 'GET',
-		cacheable: false,
-		description: 'Start a social sign-in (the provider page to open)',
 	},
 	{
 		pattern: '/users/password/email',
@@ -282,8 +274,6 @@ const PARAMETER_FORMATS = {
 	chapter: /^[0-9]{1,4}$/,
 	// a stream file named in a playlist, for example ENGESVN2DA_MAT_001-64kbps.m3u8
 	stream_file: /^[A-Za-z0-9_-]{1,128}(\.[A-Za-z0-9_-]{1,16})*$/,
-	// only the providers the site offers
-	provider: new RegExp(`^(${SOCIAL_PROVIDERS.join('|')})$`),
 };
 
 // Names the browser may send as query parameters or body fields: letters,

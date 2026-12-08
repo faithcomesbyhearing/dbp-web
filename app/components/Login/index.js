@@ -9,6 +9,7 @@ import PropTypes from 'prop-types';
 import SvgWrapper from '../SvgWrapper';
 import FacebookAuthentication from '../../containers/FacebookAuthentication';
 import GoogleAuthentication from '../../containers/GoogleAuthentication';
+import { isSocialProvider } from '../../utils/userSession';
 
 class Login extends React.PureComponent {
 	constructor(props) {
@@ -127,6 +128,10 @@ class Login extends React.PureComponent {
 					</div>
 				) : null}
 				<section className="forgot-password">
+					<p className="social-sign-in-note">
+						Signed up with Google or Facebook? If your account has an email
+						address, reset your password below to sign in with your email.
+					</p>
 					<span
 						role="button"
 						id={'reset-password-button'}
@@ -163,19 +168,24 @@ class Login extends React.PureComponent {
 		return (
 			<>
 				{this.signInComponent}
-				<FacebookAuthentication
-					oauthError={oauthError}
-					oauthErrorMessage={oauthErrorMessage}
-					activeDriver={activeDriver}
-					readOauthError={readOauthError}
-					socialMediaLogin={socialMediaLogin}
-					socialLoginLink={socialLoginLink}
-				/>
-				<GoogleAuthentication
-					activeDriver={activeDriver}
-					socialMediaLogin={socialMediaLogin}
-					socialLoginLink={socialLoginLink}
-				/>
+				{/* Shown only for the providers the site offers (none for now) */}
+				{isSocialProvider('facebook') && (
+					<FacebookAuthentication
+						oauthError={oauthError}
+						oauthErrorMessage={oauthErrorMessage}
+						activeDriver={activeDriver}
+						readOauthError={readOauthError}
+						socialMediaLogin={socialMediaLogin}
+						socialLoginLink={socialLoginLink}
+					/>
+				)}
+				{isSocialProvider('google') && (
+					<GoogleAuthentication
+						activeDriver={activeDriver}
+						socialMediaLogin={socialMediaLogin}
+						socialLoginLink={socialLoginLink}
+					/>
+				)}
 				{/* <DonateButton /> */}
 			</>
 		);

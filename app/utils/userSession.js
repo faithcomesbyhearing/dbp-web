@@ -25,9 +25,12 @@ const STAY_SIGNED_IN_MS = 90 * 24 * 60 * 60 * 1000;
 // else in the cookie is ignored, so it can never change the header's form.
 const USER_TOKEN_FORMAT = /^[A-Za-z0-9]{20,255}$/;
 
-// The social sign-in providers the website offers (Google and Facebook
-// buttons). Any other value is refused before it reaches a URL.
-const SOCIAL_PROVIDERS = ['google', 'facebook'];
+// The social sign-in providers the website offers. None for now: the API's
+// social sign-in gives the website no user token, so Google and Facebook
+// sign-in are turned off and their buttons hidden. The /api proxy
+// does not forward /login/{provider} either. Any value not listed here is
+// refused before it reaches a URL.
+const SOCIAL_PROVIDERS = [];
 
 /**
  * The value of one cookie in a Cookie header or document.cookie, or ''
