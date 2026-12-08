@@ -15,7 +15,10 @@
 const { Buffer } = require('buffer');
 const Busboy = require('busboy');
 const FormData = require('form-data');
-const { resolveApiRequest } = require('./apiEndpointConfig.js');
+const {
+	isForwardableParam,
+	resolveApiRequest,
+} = require('./apiEndpointConfig.js');
 const { isM3U8Content } = require('./parseM3U8.js');
 const { endSession, readUserToken, startSession } = require('./userSession.js');
 
@@ -23,10 +26,7 @@ const HTTP_UNAUTHORIZED = 401;
 const HTTP_NOT_FOUND = 404;
 const HTTP_PAYLOAD_TOO_LARGE = 413;
 const HTTP_INTERNAL_SERVER_ERROR = 500;
-
-// Body fields the browser may not send to the API: the user token only ever
-// comes from the session cookie, and the key from the server.
-const SERVER_ONLY_FIELDS = ['api_token', 'key'];
+const HTTP_BAD_GATEWAY = 502;
 
 // Multipart limits: the largest form the site sends is the profile picture
 const MULTIPART_LIMITS = {
@@ -47,10 +47,33 @@ const defaultApiConfig = () => ({
 
 const BODY_TOO_LARGE = 'BODY_TOO_LARGE';
 
-function withoutServerOnlyFields(fields) {
-	const copy = { ...(fields || {}) };
-	SERVER_ONLY_FIELDS.forEach((name) => delete copy[name]);
+/**
+ * The body fields the browser may send on to the API. Field names follow the
+ * same rule as query names (isForwardableParam): plain names only, never a
+ * reserved one. The API's PHP rewrites other names (for example 'api[token'
+ * or 'api.token' becomes 'api_token', and '_method' changes the HTTP method),
+ * so a name that is not plain is dropped, not read the way PHP would read it.
+ * @param {object} fields - top-level body fields
+ * @returns {object}
+ */
+function withoutReservedFields(fields) {
+	const copy = {};
+	Object.entries(fields || {}).forEach(([name, value]) => {
+		if (isForwardableParam(name)) {
+			copy[name] = value;
+		}
+	});
 	return copy;
+}
+
+function isPlainObject(value) {
+	return (
+		!!value &&
+		typeof value === 'object' &&
+		!Array.isArray(value) &&
+		!Buffer.isBuffer(value) &&
+		Object.prototype.toString.call(value) === '[object Object]'
+	);
 }
 
 /**
@@ -72,6 +95,11 @@ function readMultipart(req) {
 			fields[name] = value;
 		});
 		busboy.on('file', (name, stream, info) => {
+			// File fields follow the same naming rule as the other fields
+			if (!isForwardableParam(name)) {
+				stream.resume();
+				return;
+			}
 			const chunks = [];
 			stream.on('data', (chunk) => chunks.push(chunk));
 			stream.on('limit', () => {
@@ -96,7 +124,7 @@ function readMultipart(req) {
 				return;
 			}
 			const formData = new FormData();
-			Object.entries(withoutServerOnlyFields(fields)).forEach(([name, value]) =>
+			Object.entries(withoutReservedFields(fields)).forEach(([name, value]) =>
 				formData.append(name, value),
 			);
 			files.forEach(({ name, info, buffer }) =>
@@ -125,11 +153,11 @@ async function addRequestBody(req, axiosConfig) {
 		Object.assign(axiosConfig.headers, formData.getHeaders());
 	} else if (contentType.includes('application/x-www-form-urlencoded')) {
 		axiosConfig.data = new URLSearchParams(
-			withoutServerOnlyFields(req.body),
+			withoutReservedFields(req.body),
 		).toString();
 		axiosConfig.headers['Content-Type'] = 'application/x-www-form-urlencoded';
 	} else if (contentType.includes('application/json')) {
-		axiosConfig.data = withoutServerOnlyFields(req.body);
+		axiosConfig.data = withoutReservedFields(req.body);
 		axiosConfig.headers['Content-Type'] = 'application/json';
 	}
 }
@@ -210,16 +238,19 @@ function createApiProxyMiddleware({
 				});
 			}
 
-			// Append API key and version (v=4) server-side only
-			const separator = target.search ? '&' : '?';
-			const fullUrl = `${baseUrl}${target.path}${target.search}${separator}key=${apiKey}&v=4`;
+			// Append API key and version (v=4) server-side only. target.search is
+			// already filtered by resolveApiRequest (isForwardableParam), and any
+			// method override it adds comes from the allow-list, so it is used as is.
+			const { search } = target;
+			const separator = search ? '&' : '?';
+			const fullUrl = `${baseUrl}${target.path}${search}${separator}key=${apiKey}&v=4`;
 
 			if (logRequests) {
 				// eslint-disable-next-line no-console
 				console.log(
 					'[API Proxy] Forwarding:',
 					endpoint.method,
-					`${target.path}${target.search}`,
+					`${target.path}${search}`,
 				);
 			}
 
@@ -275,6 +306,19 @@ function createApiProxyMiddleware({
 
 			let responseData = response.data;
 			if (endpoint.session === 'start') {
+				// A sign-in or sign-up answer is a JSON object. Anything else
+				// (a string, a Buffer, an array) is not passed on, as it could
+				// carry the token in a form that is not taken out.
+				if (!isPlainObject(responseData)) {
+					if (!userToken) {
+						endSession(res, cookieOptions);
+					}
+					res.setHeader('Cache-Control', 'no-store');
+					return res.status(HTTP_BAD_GATEWAY).json({
+						error: 'API proxy error',
+						message: 'Unexpected answer',
+					});
+				}
 				const { token, body } = takeUserToken(responseData);
 				responseData = body;
 				if (token && response.status >= 200 && response.status < 300) {

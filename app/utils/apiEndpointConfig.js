@@ -234,7 +234,8 @@ const ENDPOINT_CONFIG = [
 		method: 'POST',
 		cacheable: false,
 		userToken: 'required',
-		description: 'Change the profile picture (multipart, _method=PUT)',
+		methodOverride: 'PUT',
+		description: 'Change the profile picture (multipart, sent on as _method=PUT)',
 	},
 	{
 		pattern: '/users/:user_id',
@@ -285,9 +286,45 @@ const PARAMETER_FORMATS = {
 	provider: new RegExp(`^(${SOCIAL_PROVIDERS.join('|')})$`),
 };
 
-// Query parameters the browser may not choose: the proxy adds the API key and
-// version itself, and the user token only ever comes from the session cookie.
-const SERVER_ONLY_PARAMS = ['v', 'key', 'api_token'];
+// Names the browser may send as query parameters or body fields: letters,
+// digits and '_' only. PHP rewrites other characters in a name (for example
+// 'api.token' becomes 'api_token', and 'echo[]' becomes an array), so a name
+// that is not plain is never forwarded.
+const SAFE_PARAM_NAME = /^[A-Za-z0-9_]+$/;
+// Names the browser may not choose even when they are plain: the proxy adds the
+// API key and version itself, the user token only ever comes from the session
+// cookie, and the API reads the rest as instructions ('_method' changes the
+// HTTP method, 'echo' reflects the request including the key, the social
+// sign-in ones create or sign in users). 'pretty' stays: the sign-in and
+// sign-up requests send it.
+const RESERVED_PARAMS = new Set([
+	'v',
+	'key',
+	'api_token',
+	'_method',
+	'echo',
+	'format',
+	'reply',
+	'callback',
+	'jsonp',
+	'social_provider_id',
+	'social_provider_user_id',
+	'autocreate',
+]);
+/**
+ * Whether the browser may send a query parameter or body field of this name on
+ * to the API
+ * @param {string} name - The parameter name
+ * @returns {boolean}
+ */
+function isForwardableParam(name) {
+	return (
+		typeof name === 'string' &&
+		SAFE_PARAM_NAME.test(name) &&
+		!RESERVED_PARAMS.has(name.toLowerCase())
+	);
+}
+
 // A parameter for the proxy itself, never sent to the API: "stay signed in"
 // on a sign-in (session: 'start') request.
 const STAY_SIGNED_IN_PARAM = 'stay_signed_in';
@@ -406,10 +443,18 @@ function resolveApiRequest(url, method) {
 	}
 
 	const params = new URLSearchParams(query);
-	SERVER_ONLY_PARAMS.forEach((name) => params.delete(name));
+	const refused = [...new Set([...params.keys()])].filter(
+		(name) => !isForwardableParam(name),
+	);
+	refused.forEach((name) => params.delete(name));
 	const staySignedIn =
 		endpoint.session === 'start' && params.get(STAY_SIGNED_IN_PARAM) === 'true';
 	params.delete(STAY_SIGNED_IN_PARAM);
+	// The one request that needs the API's method override (the profile
+	// picture) gets it from the allow-list, never from the browser
+	if (endpoint.methodOverride) {
+		params.append('_method', endpoint.methodOverride);
+	}
 	const queryString = params.toString();
 
 	return {
@@ -422,10 +467,11 @@ function resolveApiRequest(url, method) {
 
 module.exports = {
 	ENDPOINT_CONFIG,
-	SERVER_ONLY_PARAMS,
+	RESERVED_PARAMS,
 	STAY_SIGNED_IN_PARAM,
 	findAllowedEndpoint,
 	isEndpointNoCache,
+	isForwardableParam,
 	matchesPattern,
 	resolveApiRequest,
 };
