@@ -4,6 +4,7 @@
  */
 
 const axios = require('axios');
+const { redactUrl } = require('./redactUrl.js');
 
 // Retry-able error codes
 const RETRYABLE_ERROR_CODES = ['ETIMEDOUT', 'ECONNRESET', 'ENOTFOUND'];
@@ -64,7 +65,7 @@ async function retryAxiosCall(options = {}, maxRetries = 3) {
 			if (process.env.NODE_ENV === 'development') {
 				// eslint-disable-next-line no-console
 				console.error(
-					`[retryableRequest] Attempt ${attempt} failed for URL: ${url}`,
+					`[retryableRequest] Attempt ${attempt} failed for URL: ${redactUrl(url)}`,
 					'code:',
 					error.code,
 					'message:',
@@ -77,7 +78,7 @@ async function retryAxiosCall(options = {}, maxRetries = 3) {
 				if (process.env.NODE_ENV === 'development') {
 					// eslint-disable-next-line no-console
 					console.error(
-						`[retryableRequest] Final error for URL: ${url}`,
+						`[retryableRequest] Final error for URL: ${redactUrl(url)}`,
 						'code:',
 						error.code,
 						'message:',
