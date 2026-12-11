@@ -146,8 +146,14 @@ JesusFilm.getInitialProps = async (context) => {
 			? videoObject.duration_in_milliseconds / 1000
 			: 7673792 / 1000;
 
-		// This is constructed server-side so the key is not exposed to the client
-		const hlsStream = arclightId ? apiProxy.buildProxyUrl(`/arclight/jesus-film?arclight_id=${arclightId}`) : '';
+		// The stream goes through the /api proxy, which adds the key server-side
+		const hlsStream = arclightId
+			? apiProxy.buildProxyUrl(
+					apiProxy.proxyPath('/arclight/jesus-film', {
+						arclight_id: arclightId,
+					}),
+				)
+			: '';
 
 		return {
 			routeLocation,
