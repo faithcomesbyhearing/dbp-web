@@ -53,6 +53,12 @@ describe('Profile saga: the forms say why a request failed', () => {
 	const signIn = () =>
 		sendLoginForm({ email: 'reader@example.com', password: 'x', stay: false });
 	const resetRequest = () => resetPassword({ email: 'reader@example.com' });
+	const newPassword = () =>
+		sendResetPassword({
+			email: 'reader@example.com',
+			password: 'not-a-real-password',
+			userAccessToken: 'not-a-real-reset-token',
+		});
 
 	it.each([
 		['sign-up', signUp, SIGNUP_ERROR, '/users'],
@@ -62,6 +68,12 @@ describe('Profile saga: the forms say why a request failed', () => {
 			resetRequest,
 			RESET_PASSWORD_ERROR,
 			'/users/password/email',
+		],
+		[
+			'new password',
+			newPassword,
+			RESET_PASSWORD_ERROR,
+			'/users/password/reset',
 		],
 	])(
 		'%s: shows the API field messages on a 422',
@@ -87,6 +99,7 @@ describe('Profile saga: the forms say why a request failed', () => {
 		['sign-up', signUp, SIGNUP_ERROR],
 		['sign-in', signIn, LOGIN_ERROR],
 		['password reset request', resetRequest, RESET_PASSWORD_ERROR],
+		['new password', newPassword, RESET_PASSWORD_ERROR],
 	])('%s: shows the API string message', (label, start, type) => {
 		const gen = start();
 		gen.next();
@@ -100,6 +113,7 @@ describe('Profile saga: the forms say why a request failed', () => {
 		['sign-up', signUp, SIGNUP_ERROR],
 		['sign-in', signIn, LOGIN_ERROR],
 		['password reset request', resetRequest, RESET_PASSWORD_ERROR],
+		['new password', newPassword, RESET_PASSWORD_ERROR],
 	])(
 		'%s: says the server could not be reached on a network error',
 		(label, start, type) => {
@@ -116,6 +130,7 @@ describe('Profile saga: the forms say why a request failed', () => {
 		['sign-up', signUp, SIGNUP_ERROR],
 		['sign-in', signIn, LOGIN_ERROR],
 		['password reset request', resetRequest, RESET_PASSWORD_ERROR],
+		['new password', newPassword, RESET_PASSWORD_ERROR],
 	])('%s: says something went wrong on a 500', (label, start, type) => {
 		const gen = start();
 		gen.next();

@@ -110,7 +110,7 @@ class PasswordResetVerified extends React.PureComponent {
 
 	render() {
 		const { validPassword } = this.state;
-		const { popupOpen, popupCoords } = this.props;
+		const { popupOpen, popupCoords, errorMessage } = this.props;
 		return (
 			<div className={'forgot-password password-verified'}>
 				<h1 className={'title'}>
@@ -148,6 +148,9 @@ class PasswordResetVerified extends React.PureComponent {
 						value={this.state.secondPass}
 					/>
 					{this.signupError}
+					{errorMessage ? (
+						<p className={'signup-error-message'}>{errorMessage}</p>
+					) : null}
 					<div className={'sign-up-button'}>
 						<button className={'text'} type={'submit'}>
 							<FormattedMessage {...messages.changePassword} />
@@ -186,6 +189,7 @@ PasswordResetVerified.propTypes = {
 	openPopup: PropTypes.func,
 	popupOpen: PropTypes.bool,
 	popupCoords: PropTypes.object,
+	errorMessage: PropTypes.string,
 };
 
 export default PasswordResetVerified;

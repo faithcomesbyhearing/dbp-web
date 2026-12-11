@@ -232,11 +232,7 @@ export function* sendResetPassword({ password, userAccessToken, email }) {
 		if (process.env.NODE_ENV === 'development') {
 			console.warn('error in reset password', err); // eslint-disable-line no-console
 		}
-		yield put({
-			type: RESET_PASSWORD_ERROR,
-			message:
-				'There was a problem resetting your password. Please try again or contact support.',
-		});
+		yield put({ type: RESET_PASSWORD_ERROR, message: authErrorMessage(err) });
 	}
 }
 
