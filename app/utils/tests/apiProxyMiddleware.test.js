@@ -996,6 +996,147 @@ describe('apiProxyMiddleware', () => {
 		});
 	});
 
+	describe('error messages on sign-in, sign-up and password reset', () => {
+		function refusal(status, data, headers = {}) {
+			const error = new Error(`Request failed with status code ${status}`);
+			error.response = { status, data, headers };
+			return jest.fn().mockRejectedValue(error);
+		}
+
+		it("passes on a refused sign-up's field messages", async () => {
+			const fetchUpstream = refusal(422, {
+				error: {
+					message: {
+						email: ['The email has already been taken.'],
+						password: ['The password must be at least 8 characters.'],
+					},
+					status_code: 422,
+					action: '',
+				},
+			});
+			const { middleware } = createProxy({ fetchUpstream });
+			const res = await send(middleware, '/users?pretty=true', 'POST');
+
+			expect(res.statusCode).toBe(422);
+			expect(res.body).toEqual({
+				error: 'API proxy error',
+				message: 'Request failed with status code 422',
+				apiMessage: {
+					email: ['The email has already been taken.'],
+					password: ['The password must be at least 8 characters.'],
+				},
+			});
+			expect(res.cookie).not.toHaveBeenCalled();
+		});
+
+		it.each([
+			['/login', 401, 'These credentials do not match our records.'],
+			['/users/password/email', 404, 'No user found.'],
+			['/users/password/reset', 401, 'The token is not valid.'],
+		])(
+			'passes on the string message from POST %s',
+			async (url, status, text) => {
+				const fetchUpstream = refusal(status, {
+					error: { message: text, status_code: status },
+				});
+				const { middleware } = createProxy({ fetchUpstream });
+				const res = await send(middleware, url, 'POST');
+
+				expect(res.statusCode).toBe(status);
+				expect(res.body.apiMessage).toBe(text);
+			},
+		);
+
+		it('keeps only strings, under named fields, and caps their length', async () => {
+			const fetchUpstream = refusal(422, {
+				error: {
+					message: {
+						email: ['The email has already been taken.', 5, { a: 'b' }, ['x']],
+						password: 'not a list',
+						'bad name!': ['Dropped.'],
+						first_name: [null, ''],
+						name: ['x'.repeat(1000)],
+					},
+					status_code: 422,
+				},
+				api_token: USER_TOKEN,
+			});
+			const { middleware } = createProxy({ fetchUpstream });
+			const res = await send(middleware, '/users', 'POST');
+
+			expect(res.body.apiMessage).toEqual({
+				email: ['The email has already been taken.'],
+				name: ['x'.repeat(300)],
+			});
+			expect(JSON.stringify(res.body)).not.toContain(USER_TOKEN);
+		});
+
+		it('passes nothing from headers or other parts of the answer', async () => {
+			const fetchUpstream = refusal(
+				401,
+				{
+					error: { message: 'Invalid', status_code: 401, action: 'reset' },
+					data: { api_token: USER_TOKEN },
+				},
+				{ authorization: `Bearer ${USER_TOKEN}`, 'set-cookie': 'a=b' },
+			);
+			const { middleware } = createProxy({ fetchUpstream });
+			const res = await send(middleware, '/login', 'POST');
+
+			expect(Object.keys(res.body).sort()).toEqual([
+				'apiMessage',
+				'error',
+				'message',
+			]);
+			expect(res.body.apiMessage).toBe('Invalid');
+			expect(JSON.stringify(res.body)).not.toContain(USER_TOKEN);
+			expect(res.setHeader).not.toHaveBeenCalledWith(
+				'set-cookie',
+				expect.anything(),
+			);
+		});
+
+		it('adds nothing when the message is not text', async () => {
+			const fetchUpstream = refusal(422, {
+				error: { message: { email: [7] }, status_code: 422 },
+			});
+			const { middleware } = createProxy({ fetchUpstream });
+			const res = await send(middleware, '/users', 'POST');
+
+			expect(res.body).toEqual({
+				error: 'API proxy error',
+				message: 'Request failed with status code 422',
+			});
+		});
+
+		it('adds nothing on a server error', async () => {
+			const fetchUpstream = refusal(500, {
+				error: { message: 'SQLSTATE[HY000] details', status_code: 500 },
+			});
+			const { middleware } = createProxy({ fetchUpstream });
+			const res = await send(middleware, '/login', 'POST');
+
+			expect(res.statusCode).toBe(500);
+			expect(res.body.apiMessage).toBeUndefined();
+		});
+
+		it('keeps the generic body on every other route', async () => {
+			const fetchUpstream = refusal(422, {
+				error: { message: { note: ['Too long.'] }, status_code: 422 },
+			});
+			const { middleware } = createProxy({ fetchUpstream });
+			const res = await send(middleware, '/users/abc123/notes', 'POST', {
+				headers: { cookie: TOKEN_COOKIE },
+			});
+
+			expect(res.statusCode).toBe(422);
+			expect(res.body).toEqual({
+				error: 'API proxy error',
+				message: 'Request failed with status code 422',
+			});
+		});
+	});
+
 	describe('takeUserToken', () => {
 		it('takes the token from the top level or from data', () => {
 			expect(takeUserToken({ id: 1, api_token: 'a' })).toEqual({

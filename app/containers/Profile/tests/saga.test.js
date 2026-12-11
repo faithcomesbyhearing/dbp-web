@@ -1,12 +1,130 @@
 import { call, put, takeLatest } from 'redux-saga/effects';
 import apiProxy from '../../../utils/apiProxy';
 import defaultSaga, {
+	resetPassword,
 	sendLoginForm,
 	sendResetPassword,
+	sendSignUpForm,
 	signOut,
 	socialMediaLogin,
 } from '../saga';
-import { LOG_OUT, LOGIN_ERROR, USER_LOGGED_IN } from '../constants';
+import {
+	LOG_OUT,
+	LOGIN_ERROR,
+	RESET_PASSWORD_ERROR,
+	SIGNUP_ERROR,
+	USER_LOGGED_IN,
+} from '../constants';
+import {
+	GENERAL_ERROR_MESSAGE,
+	NETWORK_ERROR_MESSAGE,
+} from '../../../utils/authErrorMessage';
+
+// What apiProxy throws: axios rejects every 4xx and 5xx answer
+function refused(status, apiMessage) {
+	const error = new Error(`Request failed with status code ${status}`);
+	error.request = {};
+	error.response = {
+		status,
+		data: {
+			error: 'API proxy error',
+			message: error.message,
+			...(apiMessage ? { apiMessage } : {}),
+		},
+	};
+	return error;
+}
+
+function unreachable() {
+	const error = new Error('Network Error');
+	error.request = {};
+	return error;
+}
+
+describe('Profile saga: the forms say why a request failed', () => {
+	const signUp = () =>
+		sendSignUpForm({
+			email: 'reader@example.com',
+			password: 'short',
+			firstName: 'A',
+			lastName: 'B',
+			wantsUpdates: false,
+		});
+	const signIn = () =>
+		sendLoginForm({ email: 'reader@example.com', password: 'x', stay: false });
+	const resetRequest = () => resetPassword({ email: 'reader@example.com' });
+
+	it.each([
+		['sign-up', signUp, SIGNUP_ERROR, '/users'],
+		['sign-in', signIn, LOGIN_ERROR, '/login'],
+		[
+			'password reset request',
+			resetRequest,
+			RESET_PASSWORD_ERROR,
+			'/users/password/email',
+		],
+	])(
+		'%s: shows the API field messages on a 422',
+		(label, start, type, endpoint) => {
+			const gen = start();
+			expect(gen.next().value.payload.args[0]).toBe(endpoint);
+
+			const error = refused(422, {
+				email: ['The email has already been taken.'],
+				password: ['The password must be at least 8 characters.'],
+			});
+			expect(gen.throw(error).value).toEqual(
+				put({
+					type,
+					message:
+						'The email has already been taken. The password must be at least 8 characters.',
+				}),
+			);
+		},
+	);
+
+	it.each([
+		['sign-up', signUp, SIGNUP_ERROR],
+		['sign-in', signIn, LOGIN_ERROR],
+		['password reset request', resetRequest, RESET_PASSWORD_ERROR],
+	])('%s: shows the API string message', (label, start, type) => {
+		const gen = start();
+		gen.next();
+
+		expect(
+			gen.throw(refused(401, 'These credentials do not match.')).value,
+		).toEqual(put({ type, message: 'These credentials do not match.' }));
+	});
+
+	it.each([
+		['sign-up', signUp, SIGNUP_ERROR],
+		['sign-in', signIn, LOGIN_ERROR],
+		['password reset request', resetRequest, RESET_PASSWORD_ERROR],
+	])(
+		'%s: says the server could not be reached on a network error',
+		(label, start, type) => {
+			const gen = start();
+			gen.next();
+
+			expect(gen.throw(unreachable()).value).toEqual(
+				put({ type, message: NETWORK_ERROR_MESSAGE }),
+			);
+		},
+	);
+
+	it.each([
+		['sign-up', signUp, SIGNUP_ERROR],
+		['sign-in', signIn, LOGIN_ERROR],
+		['password reset request', resetRequest, RESET_PASSWORD_ERROR],
+	])('%s: says something went wrong on a 500', (label, start, type) => {
+		const gen = start();
+		gen.next();
+
+		expect(gen.throw(refused(500)).value).toEqual(
+			put({ type, message: GENERAL_ERROR_MESSAGE }),
+		);
+	});
+});
 
 describe('Profile saga: sign-in and sign-out', () => {
 	beforeEach(() => {

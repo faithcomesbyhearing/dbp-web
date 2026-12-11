@@ -121,9 +121,8 @@ class Login extends React.PureComponent {
 					<div className="login-error-message">
 						<SvgWrapper className={'icon'} svgid={'warning'} />
 						<span className={'error-text'}>
-							{errorMessage
-								? `${errorMessage} ( Click Below to Reset )`
-								: 'Username or Password is incorrect. Please try again.'}
+							{errorMessage ||
+								'Username or Password is incorrect. Please try again.'}
 						</span>
 					</div>
 				) : null}

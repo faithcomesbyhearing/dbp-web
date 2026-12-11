@@ -65,6 +65,27 @@ describe('<Login /> component', () => {
 		expect(queryByText(/Sign in with Facebook/)).toBeNull();
 	});
 
+	it('shows the error message it is given', () => {
+		const { container } = render(
+			<Login
+				{...props}
+				errorMessage={
+					"We couldn't reach the server. Please check your connection and try again."
+				}
+			/>,
+		);
+		expect(container.querySelector('.login-error-message').textContent).toBe(
+			"We couldn't reach the server. Please check your connection and try again.",
+		);
+	});
+
+	it('shows no error once it has been seen', () => {
+		const { container } = render(
+			<Login {...props} errorMessage={'Invalid'} errorMessageViewed />,
+		);
+		expect(container.querySelector('.login-error-message')).toBeNull();
+	});
+
 	it('points Google and Facebook users to the password reset', () => {
 		const { container, getByText } = render(<Login {...props} />);
 		const note = getByText(/Signed up with Google or Facebook\?/);

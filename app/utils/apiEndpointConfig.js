@@ -21,6 +21,9 @@
  *     proxy keeps it in an HttpOnly cookie and takes it out of the answer
  *   - session: 'end' - signs the user out: the proxy revokes the token at the
  *     API and clears the session cookies
+ *   - errorMessages: 'user' - on a 4xx answer the proxy passes on the API's
+ *     message for the user (text only, capped: see apiProxyMiddleware.js), so
+ *     the form can say why it failed; other routes answer a generic error
  */
 
 const ENDPOINT_CONFIG = [
@@ -107,6 +110,7 @@ const ENDPOINT_CONFIG = [
 		method: 'POST',
 		cacheable: false,
 		session: 'start',
+		errorMessages: 'user',
 		description: 'Sign in with email and password',
 	},
 	{
@@ -114,6 +118,7 @@ const ENDPOINT_CONFIG = [
 		method: 'POST',
 		cacheable: false,
 		session: 'start',
+		errorMessages: 'user',
 		description: 'Sign up',
 	},
 	{
@@ -127,12 +132,14 @@ const ENDPOINT_CONFIG = [
 		pattern: '/users/password/email',
 		method: 'POST',
 		cacheable: false,
+		errorMessages: 'user',
 		description: 'Send a password reset email',
 	},
 	{
 		pattern: '/users/password/reset',
 		method: 'POST',
 		cacheable: false,
+		errorMessages: 'user',
 		description: 'Set a new password with a reset token',
 	},
 

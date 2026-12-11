@@ -188,6 +188,54 @@ function takeUserToken(data) {
 	return { token, body };
 }
 
+// Limits on the API's error message passed on to a sign-in or sign-up form
+const USER_MESSAGE_MAX_LENGTH = 300;
+const USER_MESSAGE_MAX_FIELDS = 10;
+const USER_MESSAGE_MAX_PER_FIELD = 5;
+const USER_MESSAGE_FIELD_NAME = /^[A-Za-z0-9_.]{1,64}$/;
+
+function capText(text) {
+	return text.trim().slice(0, USER_MESSAGE_MAX_LENGTH);
+}
+
+/**
+ * The API's message for the user from an error answer, text only: a string,
+ * or field names each with a list of strings (the API's form validation).
+ * Anything else in the answer is left out.
+ * @param {*} data - the API's error answer, e.g. { error: { message, status_code } }
+ * @returns {string|object|undefined}
+ */
+function userErrorMessage(data) {
+	if (!isPlainObject(data)) {
+		return undefined;
+	}
+	const message = isPlainObject(data.error) ? data.error.message : data.message;
+
+	if (typeof message === 'string') {
+		return capText(message) || undefined;
+	}
+	if (!isPlainObject(message)) {
+		return undefined;
+	}
+	const fields = {};
+	Object.entries(message)
+		.slice(0, USER_MESSAGE_MAX_FIELDS)
+		.forEach(([field, texts]) => {
+			if (!USER_MESSAGE_FIELD_NAME.test(field) || !Array.isArray(texts)) {
+				return;
+			}
+			const list = texts
+				.filter((text) => typeof text === 'string')
+				.map(capText)
+				.filter(Boolean)
+				.slice(0, USER_MESSAGE_MAX_PER_FIELD);
+			if (list.length) {
+				fields[field] = list;
+			}
+		});
+	return Object.keys(fields).length ? fields : undefined;
+}
+
 /**
  * @param {object} options
  * @param {function} options.fetchUpstream - (axiosConfig, useCache) => response; serverCachedFetch in the server
@@ -374,10 +422,22 @@ function createApiProxyMiddleware({
 			const errorMessage =
 				error.response?.data?.message || error.message || 'API request failed';
 
-			return res.status(statusCode).json({
-				error: 'API proxy error',
-				message: errorMessage,
-			});
+			const body = { error: 'API proxy error', message: errorMessage };
+
+			// Sign-in, sign-up and password reset: say why the API refused, from
+			// its answer's text only (never a header or any other part of the body)
+			if (
+				endpoint.errorMessages === 'user' &&
+				statusCode >= 400 &&
+				statusCode < 500
+			) {
+				const apiMessage = userErrorMessage(error.response?.data);
+				if (apiMessage) {
+					body.apiMessage = apiMessage;
+				}
+			}
+
+			return res.status(statusCode).json(body);
 		}
 	};
 }
@@ -385,4 +445,5 @@ function createApiProxyMiddleware({
 module.exports = {
 	createApiProxyMiddleware,
 	takeUserToken,
+	userErrorMessage,
 };

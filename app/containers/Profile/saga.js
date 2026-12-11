@@ -1,5 +1,6 @@
 import { takeLatest, call, all, put } from 'redux-saga/effects';
 import apiProxy from '../../utils/apiProxy';
+import authErrorMessage from '../../utils/authErrorMessage';
 import { isSocialProvider } from '../../utils/userSession';
 import {
 	CHANGE_PICTURE,
@@ -70,6 +71,7 @@ export function* sendSignUpForm({
 		if (process.env.NODE_ENV === 'development') {
 			console.error(err); // eslint-disable-line no-console
 		}
+		yield put({ type: SIGNUP_ERROR, message: authErrorMessage(err) });
 	}
 }
 
@@ -116,10 +118,7 @@ export function* sendLoginForm({ password, email, stay }) {
 		if (process.env.NODE_ENV === 'development') {
 			console.error(err); // eslint-disable-line no-console
 		}
-		yield put({
-			type: LOGIN_ERROR,
-			message: 'Invalid credentials, please try again.',
-		});
+		yield put({ type: LOGIN_ERROR, message: authErrorMessage(err) });
 	}
 }
 
@@ -284,10 +283,7 @@ export function* resetPassword({ email }) {
 		if (process.env.NODE_ENV === 'development') {
 			console.error(err); // eslint-disable-line no-console
 		}
-		yield put({
-			type: RESET_PASSWORD_ERROR,
-			message: 'There was a problem sending your email. Please try again. ',
-		});
+		yield put({ type: RESET_PASSWORD_ERROR, message: authErrorMessage(err) });
 	}
 }
 

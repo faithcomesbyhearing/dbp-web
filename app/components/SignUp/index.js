@@ -266,6 +266,7 @@ class SignUp extends React.PureComponent {
 			oauthError,
 			readOauthError,
 			oauthErrorMessage,
+			errorMessage,
 		} = this.props;
 		const { showSignupError } = this.state;
 
@@ -301,8 +302,8 @@ class SignUp extends React.PureComponent {
 				{showSignupError ? this.signupError : null}
 				{!errorMessageViewed ? (
 					<div className="signup-error-message">
-						This email is already registered with an account. Please try a
-						different email or sign in.
+						{errorMessage ||
+							'This email is already registered with an account. Please try a different email or sign in.'}
 					</div>
 				) : null}
 				<Checkbox
@@ -343,6 +344,7 @@ SignUp.propTypes = {
 	oauthError: PropTypes.bool,
 	oauthErrorMessage: PropTypes.string,
 	socialLoginLink: PropTypes.string,
+	errorMessage: PropTypes.string,
 	errorMessageViewed: PropTypes.bool,
 };
 
