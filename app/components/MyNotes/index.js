@@ -195,7 +195,14 @@ class MyNotes extends React.PureComponent {
 
 	handlePickedColor = ({ color }) => {
 		if (color !== this.state.selectedColor) {
-			this.props.updateHighlight({ color, id: this.state.selectedId });
+			const highlight = (this.props.highlights || []).find(
+				(item) => item.id === this.state.selectedId,
+			);
+			this.props.updateHighlight({
+				color,
+				id: this.state.selectedId,
+				highlight,
+			});
 		}
 
 		this.setState({
