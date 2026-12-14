@@ -206,6 +206,27 @@ describe('Profile saga: sign-in and sign-out', () => {
 				put({ type: LOGIN_ERROR, message: 'Invalid' }),
 			);
 		});
+
+		it('says whether the sign-in succeeded', () => {
+			const ok = sendLoginForm({ email: 'a', password: 'b', stay: false });
+			ok.next();
+			ok.next({ id: 'abc123', email: 'a' });
+			expect(ok.next()).toEqual({ done: true, value: true });
+
+			const refusedAnswer = sendLoginForm({
+				email: 'a',
+				password: 'b',
+				stay: false,
+			});
+			refusedAnswer.next();
+			refusedAnswer.next({ error: { message: 'Invalid' } });
+			expect(refusedAnswer.next()).toEqual({ done: true, value: false });
+
+			const thrown = sendLoginForm({ email: 'a', password: 'b', stay: false });
+			thrown.next();
+			thrown.throw(refused(401, 'Invalid'));
+			expect(thrown.next()).toEqual({ done: true, value: false });
+		});
 	});
 
 	describe('signOut', () => {
@@ -290,5 +311,38 @@ describe('Profile saga: sendResetPassword', () => {
 				userProfile: { id: 'abc123', email: 'reader@example.com' },
 			}),
 		);
+	});
+
+	it('asks the user to sign in, and writes no cookies, when that sign-in fails', () => {
+		document.cookie = 'bible_is_email=;path=/;max-age=0';
+		const gen = sendResetPassword({
+			email: 'reader@example.com',
+			password: 'not-a-real-password',
+			userAccessToken: 'reset-id',
+		});
+		gen.next();
+		gen.next({ id: 'abc123', email: 'reader@example.com', name: 'R' });
+
+		expect(gen.next(false).value).toEqual(
+			put({
+				type: RESET_PASSWORD_ERROR,
+				message: 'Your password was changed. Please sign in.',
+			}),
+		);
+		expect(gen.next().done).toBe(true);
+		expect(document.cookie).not.toContain('bible_is_email=reader');
+	});
+
+	it('writes the profile cookies after the sign-in succeeds', () => {
+		const gen = sendResetPassword({
+			email: 'reader@example.com',
+			password: 'not-a-real-password',
+			userAccessToken: 'reset-id',
+		});
+		gen.next();
+		gen.next({ id: 'abc123', email: 'reader@example.com', name: 'R' });
+
+		expect(gen.next(true).done).toBe(true);
+		expect(document.cookie).toContain('bible_is_email=reader@example.com');
 	});
 });

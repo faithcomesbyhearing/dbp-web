@@ -95,30 +95,32 @@ export function* sendLoginForm({ password, email, stay }) {
 		});
 		if (response.error) {
 			yield put({ type: LOGIN_ERROR, message: response.error.message });
-		} else {
-			yield put({
-				type: USER_LOGGED_IN,
-				userId: response.id,
-				userProfile: response,
-			});
-
-			if (stay) {
-				localStorage.setItem('bible_is_user_id', response.id);
-				localStorage.setItem('bible_is_user_email', response.email);
-				localStorage.setItem('bible_is_user_name', response.name);
-				localStorage.setItem('bible_is_user_nickname', response.nickname);
-			} else {
-				sessionStorage.setItem('bible_is_user_id', response.id);
-				sessionStorage.setItem('bible_is_user_email', response.email);
-				sessionStorage.setItem('bible_is_user_name', response.name);
-				sessionStorage.setItem('bible_is_user_nickname', response.nickname);
-			}
+			return false;
 		}
+		yield put({
+			type: USER_LOGGED_IN,
+			userId: response.id,
+			userProfile: response,
+		});
+
+		if (stay) {
+			localStorage.setItem('bible_is_user_id', response.id);
+			localStorage.setItem('bible_is_user_email', response.email);
+			localStorage.setItem('bible_is_user_name', response.name);
+			localStorage.setItem('bible_is_user_nickname', response.nickname);
+		} else {
+			sessionStorage.setItem('bible_is_user_id', response.id);
+			sessionStorage.setItem('bible_is_user_email', response.email);
+			sessionStorage.setItem('bible_is_user_name', response.name);
+			sessionStorage.setItem('bible_is_user_nickname', response.nickname);
+		}
+		return true;
 	} catch (err) {
 		if (process.env.NODE_ENV === 'development') {
 			console.error(err); // eslint-disable-line no-console
 		}
 		yield put({ type: LOGIN_ERROR, message: authErrorMessage(err) });
+		return false;
 	}
 }
 
@@ -220,11 +222,19 @@ export function* sendResetPassword({ password, userAccessToken, email }) {
 
 		// The reset answer carries no user token, and a session needs one: sign
 		// in with the new password, which keeps the token like any sign-in
-		yield call(sendLoginForm, {
+		const signedIn = yield call(sendLoginForm, {
 			email: response.email || email,
 			password,
 			stay: false,
 		});
+		if (!signedIn) {
+			// The new password is set; only the sign-in after it failed
+			yield put({
+				type: RESET_PASSWORD_ERROR,
+				message: 'Your password was changed. Please sign in.',
+			});
+			return;
+		}
 		document.cookie = `bible_is_email=${response.email};path=/`;
 		document.cookie = `bible_is_name=${response.name};path=/`;
 		document.cookie = `bible_is_first_name=${response.first_name};path=/`;
