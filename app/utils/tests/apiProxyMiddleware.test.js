@@ -3,6 +3,7 @@ import { Readable } from 'stream';
 import FormData from 'form-data';
 import {
 	createApiProxyMiddleware,
+	pickAnswerFields,
 	takeUserToken,
 } from '../apiProxyMiddleware';
 
@@ -968,6 +969,109 @@ describe('apiProxyMiddleware', () => {
 			expect(res.statusCode).toBe(200);
 			expect(res.body).toEqual({ message: 'Signed out' });
 			expect(Object.keys(res.cleared)).toHaveLength(2);
+		});
+	});
+
+	describe('Jesus Film chapters: the film length only', () => {
+		const UPSTREAM = 'https://upstream.example';
+		const chapterLink = (chapter) =>
+			`${UPSTREAM}/arclight/jesus-film?chapter_id=${chapter}&arclight_id=529&v=4&key=TESTKEY`;
+		const CHAPTERS_ANSWER = {
+			verses: { MAT: { 1: ['1_jf6101-0-0'] } },
+			meta: {
+				'1_jf6101-0-0': {
+					thumbnail: 'https://images.example/1.jpg',
+					title: 'Chapter 1',
+					file_name: chapterLink('1_jf6101-0-0'),
+				},
+				'1_jf6102-0-0': {
+					title: 'Chapter 2',
+					file_name: chapterLink('1_jf6102-0-0'),
+				},
+			},
+			duration_in_milliseconds: 7673792,
+			file_name: chapterLink('1_jf-0-0'),
+		};
+
+		it('answers with duration_in_milliseconds alone: no links, no key, no API host', async () => {
+			const { middleware, fetchUpstream } = createProxy({
+				fetchUpstream: upstreamAnswer(CHAPTERS_ANSWER),
+			});
+			const res = await send(
+				middleware,
+				'/arclight/jesus-film/chapters?arclight_id=529',
+			);
+
+			expect(fetchUpstream).toHaveBeenCalledTimes(1);
+			expect(res.statusCode).toBe(200);
+			expect(res.body).toEqual({ duration_in_milliseconds: 7673792 });
+			const sent = JSON.stringify(res.body);
+			expect(sent).not.toContain('key=');
+			expect(sent).not.toContain('TESTKEY');
+			expect(sent).not.toContain('upstream.example');
+			expect(res.headers['Content-Type']).toBe('application/json');
+			expect(res.headers['Cache-Control']).toBe('public, max-age=300');
+		});
+
+		it('leaves the length out when it is not a number', async () => {
+			const { middleware } = createProxy({
+				fetchUpstream: upstreamAnswer({
+					...CHAPTERS_ANSWER,
+					duration_in_milliseconds: `7673792 ${chapterLink('x')}`,
+				}),
+			});
+			const res = await send(
+				middleware,
+				'/arclight/jesus-film/chapters?arclight_id=529',
+			);
+
+			expect(res.body).toEqual({});
+		});
+
+		it('answers an empty object when the answer is not a JSON object', async () => {
+			const fetchUpstream = jest.fn().mockResolvedValue({
+				status: 200,
+				headers: { 'content-type': 'text/plain' },
+				data: chapterLink('1_jf-0-0'),
+			});
+			const { middleware } = createProxy({ fetchUpstream });
+			const res = await send(
+				middleware,
+				'/arclight/jesus-film/chapters?arclight_id=529',
+			);
+
+			expect(res.body).toEqual({});
+			expect(res.sent).toBeUndefined();
+			expect(res.headers['Content-Type']).toBe('application/json');
+		});
+
+		it('leaves the other Jesus Film routes as they were', async () => {
+			const languages = { eng: 529, spa: 21028 };
+			const { middleware } = createProxy({
+				fetchUpstream: upstreamAnswer(languages),
+			});
+			const res = await send(middleware, '/arclight/jesus-film/languages');
+
+			expect(res.body).toEqual(languages);
+		});
+
+		it('keeps only listed fields of the listed type', () => {
+			const fields = { length: 'number', title: 'string' };
+
+			expect(
+				pickAnswerFields(
+					{ length: 5, title: 'A', other: 'x', nested: { length: 1 } },
+					fields,
+				),
+			).toEqual({ length: 5, title: 'A' });
+			expect(
+				pickAnswerFields({ length: Infinity, title: 3 }, fields),
+			).toEqual({});
+			expect(pickAnswerFields(['a'], fields)).toEqual({});
+			expect(pickAnswerFields(null, fields)).toEqual({});
+			expect(pickAnswerFields(Object.create({ length: 5 }), fields)).toEqual(
+				{},
+			);
 		});
 	});
 

@@ -24,6 +24,9 @@
  *   - errorMessages: 'user' - on a 4xx answer the proxy passes on the API's
  *     message for the user (text only, capped: see apiProxyMiddleware.js), so
  *     the form can say why it failed; other routes answer a generic error
+ *   - answerFields: { name: 'number' | 'string' } - a successful answer
+ *     carries only these top-level fields, each only when it has that type;
+ *     nothing else from the API's answer is passed on
  */
 
 const ENDPOINT_CONFIG = [
@@ -96,6 +99,9 @@ const ENDPOINT_CONFIG = [
 	{
 		pattern: '/arclight/jesus-film/chapters',
 		method: 'GET',
+		// The page reads only the film's length; the rest of the answer
+		// (chapter links built for direct API use) is not passed on
+		answerFields: { duration_in_milliseconds: 'number' },
 		description: 'Jesus Film chapters',
 	},
 	{

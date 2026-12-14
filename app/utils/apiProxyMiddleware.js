@@ -237,6 +237,33 @@ function userErrorMessage(data) {
 }
 
 /**
+ * Only the listed top-level fields of a successful answer, each only when it
+ * has the listed type (a number must be finite)
+ * @param {*} data - the API's answer
+ * @param {object} fields - field name to 'number' or 'string'
+ * @returns {object}
+ */
+function pickAnswerFields(data, fields) {
+	const picked = {};
+	if (!isPlainObject(data)) {
+		return picked;
+	}
+	Object.entries(fields).forEach(([name, type]) => {
+		if (!Object.prototype.hasOwnProperty.call(data, name)) {
+			return;
+		}
+		const value = data[name];
+		if (
+			typeof value === type &&
+			(type !== 'number' || Number.isFinite(value))
+		) {
+			picked[name] = value;
+		}
+	});
+	return picked;
+}
+
+/**
  * @param {object} options
  * @param {function} options.fetchUpstream - (axiosConfig, useCache) => response; serverCachedFetch in the server
  * @param {function} options.getCacheTTL - cache time in milliseconds
@@ -386,6 +413,14 @@ function createApiProxyMiddleware({
 				res.setHeader('Cache-Control', 'no-store');
 			}
 
+			// Routes that pass on only some fields answer with those fields alone
+			if (endpoint.answerFields) {
+				res.setHeader('Content-Type', 'application/json');
+				return res
+					.status(response.status)
+					.json(pickAnswerFields(responseData, endpoint.answerFields));
+			}
+
 			// Forward appropriate headers from the API response
 			const contentType = response.headers['content-type'] || 'application/json';
 			const contentDisposition = response.headers['content-disposition'] || '';
@@ -444,6 +479,7 @@ function createApiProxyMiddleware({
 
 module.exports = {
 	createApiProxyMiddleware,
+	pickAnswerFields,
 	takeUserToken,
 	userErrorMessage,
 };
