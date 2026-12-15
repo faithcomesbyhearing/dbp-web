@@ -40,6 +40,7 @@ import hasFilesetVideo from '../app/utils/hasFilesetVideo';
 import removeStoriesFilesets from '../app/utils/removeStoriesFilesets';
 import { hasSignedInMarker, readUserToken } from '../app/utils/userSession';
 import { logout } from '../app/containers/Profile/actions';
+import SignInAgainNotice from '../app/components/SignInAgainNotice';
 import {
 	FILESET_TYPE_TEXT_PLAIN,
 	FILESET_TYPE_TEXT_JSON,
@@ -51,6 +52,7 @@ import {
 function AppContainer(props) {
 	const router = useRouter();
 	const [prevFormattedText, setPrevFormattedText] = useState('');
+	const [showSignInNotice, setShowSignInNotice] = useState(false);
 
 	const handleRouteChange = (url) => {
 		// Pause audio
@@ -95,6 +97,7 @@ function AppContainer(props) {
 				localStorage.getItem('bible_is_user_id')
 			) {
 				props.dispatch(logout());
+				setShowSignInNotice(true);
 			}
 		} else if (props?.userProfile?.userId) {
 			props.dispatch({
@@ -230,6 +233,9 @@ function AppContainer(props) {
 				<meta name={'twitter:description'} content={descriptionText} />
 				<title>{headTitle}</title>
 			</Head>
+			{showSignInNotice ? (
+				<SignInAgainNotice onClose={() => setShowSignInNotice(false)} />
+			) : null}
 			<HomePage
 				initialPlaybackRate={initialPlaybackRate}
 				initialVolume={initialVolume}
