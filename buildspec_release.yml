@@ -36,6 +36,10 @@ artifacts:
     - app/utils/parseM3U8.js
     - app/utils/serverCachedFetch.js
     - app/utils/apiEndpointConfig.js
+    - app/utils/apiProxyMiddleware.js
+    - app/utils/userSession.js
+    - app/utils/socialSignIn.js
+    - app/utils/redactUrl.js
     - app/utils/retryableRequest.js
     - app/utils/environmentConfig.js
   name: $(AWS_REGION)-$(date +%Y-%m-%d)
