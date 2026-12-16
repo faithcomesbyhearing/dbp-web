@@ -18,4 +18,22 @@ describe('<PasswordReset /> Component', () => {
 		const { asFragment } = render(<PasswordReset {...props} />);
 		expect(asFragment()).toMatchSnapshot();
 	});
+
+	it('shows the error message in its popup', () => {
+		if (!document.getElementById('__next')) {
+			const root = document.createElement('div');
+			root.id = '__next';
+			document.body.appendChild(root);
+		}
+		render(
+			<PasswordReset
+				{...props}
+				popupOpen
+				message={'No user found for this email.'}
+			/>,
+		);
+		expect(document.querySelector('#__next .custom-popup').textContent).toBe(
+			'No user found for this email.',
+		);
+	});
 });

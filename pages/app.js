@@ -38,6 +38,9 @@ import geFilesetsForBible from '../app/utils/geFilesetsForBible';
 import fetchBibleData from '../app/utils/fetchBibleData';
 import hasFilesetVideo from '../app/utils/hasFilesetVideo';
 import removeStoriesFilesets from '../app/utils/removeStoriesFilesets';
+import { hasSignedInMarker, readUserToken } from '../app/utils/userSession';
+import { logout } from '../app/containers/Profile/actions';
+import SignInAgainNotice from '../app/components/SignInAgainNotice';
 import {
 	FILESET_TYPE_TEXT_PLAIN,
 	FILESET_TYPE_TEXT_JSON,
@@ -49,6 +52,7 @@ import {
 function AppContainer(props) {
 	const router = useRouter();
 	const [prevFormattedText, setPrevFormattedText] = useState('');
+	const [showSignInNotice, setShowSignInNotice] = useState(false);
 
 	const handleRouteChange = (url) => {
 		// Pause audio
@@ -83,8 +87,19 @@ function AppContainer(props) {
 			);
 			localStorage.setItem('reducerVersion', REDUX_PERSIST.reducerVersion);
 		}
-		// If undefined gets stored in local storage it cannot be parsed so I have to compare strings
-		if (props?.userProfile?.userId) {
+		// A session needs the user token, which the server keeps in an HttpOnly
+		// cookie and marks with bible_is_signed_in. A sign-in kept from before the
+		// token, or whose token has ended, is cleared: the user signs in again.
+		if (!hasSignedInMarker(document.cookie)) {
+			if (
+				props?.userProfile?.userId ||
+				sessionStorage?.getItem('bible_is_user_id') ||
+				localStorage.getItem('bible_is_user_id')
+			) {
+				props.dispatch(logout());
+				setShowSignInNotice(true);
+			}
+		} else if (props?.userProfile?.userId) {
 			props.dispatch({
 				type: 'GET_INITIAL_ROUTE_STATE_PROFILE',
 				profile: {
@@ -218,6 +233,9 @@ function AppContainer(props) {
 				<meta name={'twitter:description'} content={descriptionText} />
 				<title>{headTitle}</title>
 			</Head>
+			{showSignInNotice ? (
+				<SignInAgainNotice onClose={() => setShowSignInNotice(false)} />
+			) : null}
 			<HomePage
 				initialPlaybackRate={initialPlaybackRate}
 				initialVolume={initialVolume}
@@ -238,10 +256,12 @@ AppContainer.getInitialProps = async (context) => {
 		bibleId = 'ENGESV',
 		verse,
 		token,
-		userId: reqUserId,
-		userEmail = '',
-		userName = '',
 	} = context.query;
+	// Who is signed in comes only from the session (see app/utils/userSession.js),
+	// never from the URL: anyone can write a user id into a link
+	const reqUserId = '';
+	const userEmail = '';
+	const userName = '';
 	const userProfile = {
 		userId: reqUserId,
 		email: userEmail,
@@ -298,9 +318,10 @@ AppContainer.getInitialProps = async (context) => {
 			// Avatar is a placeholder for when we actually build the rest of that functionality
 			userProfile.avatar = '';
 		} else if (!userId) {
-			// Authentication Information
-			userId = cookieData.bible_is_user_id || '';
-			isAuthenticated = !!cookieData.bible_is_user_id;
+			// Authentication Information: only with the user token's cookie
+			userId =
+				(readUserToken(req.headers.cookie) && cookieData.bible_is_user_id) || '';
+			isAuthenticated = !!userId;
 			// User Profile
 			userProfile.email = cookieData.bible_is_email || '';
 			userProfile.nickname = cookieData.bible_is_name || '';
@@ -313,17 +334,6 @@ AppContainer.getInitialProps = async (context) => {
 		initialVolume =
 			cookieData.bible_is_volume === 0 ? 0 : cookieData.bible_is_volume || 1;
 		initialPlaybackRate = cookieData.bible_is_playbackrate || 1;
-
-		// Handle oauth code if there is one
-		if (cookieData.bible_is_cb_code && cookieData.bible_is_provider) {
-			await fetch(
-				`${process.env.BASE_API_ROUTE}/login/${
-					cookieData.bible_is_provider
-				}/callback?v=4&project_id=${process.env.NOTES_PROJECT_ID}&key=${
-					process.env.DBP_API_KEY
-				}&alt_url=true&code=${cookieData.bible_is_cb_code}`,
-			).then((body) => body.data);
-		}
 
 		isFromServer = false;
 	} else if (typeof document !== 'undefined' && document.cookie) {
@@ -343,9 +353,12 @@ AppContainer.getInitialProps = async (context) => {
 			// Avatar is a placeholder for when we actually build the rest of that functionality
 			userProfile.avatar = '';
 		} else if (!userId) {
-			// Authentication Information
-			userId = localStorage.getItem('bible_is_user_id') || '';
-			isAuthenticated = !!localStorage.getItem('bible_is_user_id') || '';
+			// Authentication Information: only while a session exists
+			userId =
+				(hasSignedInMarker(document.cookie) &&
+					localStorage.getItem('bible_is_user_id')) ||
+				'';
+			isAuthenticated = !!userId;
 			// User Profile
 			userProfile.email = localStorage.getItem('bible_is_user_email') || '';
 			userProfile.nickname = localStorage.getItem('bible_is_user_name') || '';

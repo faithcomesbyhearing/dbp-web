@@ -9,6 +9,7 @@ import PropTypes from 'prop-types';
 import { FormattedMessage } from 'react-intl';
 import FacebookAuthentication from '../../containers/FacebookAuthentication';
 import GoogleAuthentication from '../../containers/GoogleAuthentication';
+import { isSocialProvider } from '../../utils/userSession';
 import Checkbox from '../Checkbox';
 import checkEmail from '../../utils/checkEmailForValidity';
 import messages from '../PasswordResetVerified/messages';
@@ -265,6 +266,7 @@ class SignUp extends React.PureComponent {
 			oauthError,
 			readOauthError,
 			oauthErrorMessage,
+			errorMessage,
 		} = this.props;
 		const { showSignupError } = this.state;
 
@@ -300,8 +302,8 @@ class SignUp extends React.PureComponent {
 				{showSignupError ? this.signupError : null}
 				{!errorMessageViewed ? (
 					<div className="signup-error-message">
-						This email is already registered with an account. Please try a
-						different email or sign in.
+						{errorMessage ||
+							'This email is already registered with an account. Please try a different email or sign in.'}
 					</div>
 				) : null}
 				<Checkbox
@@ -310,7 +312,8 @@ class SignUp extends React.PureComponent {
 						'I would like to receive email updates from Faith Comes By Hearing, parent ministry of Bible.is.'
 					}
 				/>
-				{!!process.env.FACEBOOK_API_KEY && (
+				{/* Shown only for the providers the site offers (none for now) */}
+				{!!process.env.FACEBOOK_API_KEY && isSocialProvider('facebook') && (
 					<FacebookAuthentication
 						oauthError={oauthError}
 						oauthErrorMessage={oauthErrorMessage}
@@ -320,7 +323,7 @@ class SignUp extends React.PureComponent {
 						socialLoginLink={socialLoginLink}
 					/>
 				)}
-				{!!process.env.GOOGLE_API_KEY && (
+				{!!process.env.GOOGLE_API_KEY && isSocialProvider('google') && (
 					<GoogleAuthentication
 						activeDriver={activeDriver}
 						socialMediaLogin={socialMediaLogin}
@@ -341,6 +344,7 @@ SignUp.propTypes = {
 	oauthError: PropTypes.bool,
 	oauthErrorMessage: PropTypes.string,
 	socialLoginLink: PropTypes.string,
+	errorMessage: PropTypes.string,
 	errorMessageViewed: PropTypes.bool,
 };
 
