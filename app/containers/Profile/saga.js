@@ -1,5 +1,7 @@
 import { takeLatest, call, all, put } from 'redux-saga/effects';
 import apiProxy from '../../utils/apiProxy';
+import authErrorMessage from '../../utils/authErrorMessage';
+import { isSocialProvider } from '../../utils/userSession';
 import {
 	CHANGE_PICTURE,
 	LOGIN_ERROR,
@@ -18,6 +20,7 @@ import {
 	UPDATE_USER_INFORMATION,
 	DELETE_USER_SUCCESS,
 	DELETE_USER_ERROR,
+	LOG_OUT,
 } from './constants';
 
 export function* sendSignUpForm({
@@ -68,6 +71,7 @@ export function* sendSignUpForm({
 		if (process.env.NODE_ENV === 'development') {
 			console.error(err); // eslint-disable-line no-console
 		}
+		yield put({ type: SIGNUP_ERROR, message: authErrorMessage(err) });
 	}
 }
 
@@ -82,39 +86,41 @@ export function* sendLoginForm({ password, email, stay }) {
 	};
 
 	try {
+		// The proxy keeps the user token in an HttpOnly cookie (for 90 days when
+		// the user stays signed in) and takes it out of the answer
 		const response = yield call(apiProxy.post, '/login', options, {
 			pretty: true,
 			project_id: process.env.NOTES_PROJECT_ID,
+			stay_signed_in: stay ? 'true' : undefined,
 		});
 		if (response.error) {
 			yield put({ type: LOGIN_ERROR, message: response.error.message });
-		} else {
-			yield put({
-				type: USER_LOGGED_IN,
-				userId: response.id,
-				userProfile: response,
-			});
-
-			if (stay) {
-				localStorage.setItem('bible_is_user_id', response.id);
-				localStorage.setItem('bible_is_user_email', response.email);
-				localStorage.setItem('bible_is_user_name', response.name);
-				localStorage.setItem('bible_is_user_nickname', response.nickname);
-			} else {
-				sessionStorage.setItem('bible_is_user_id', response.id);
-				sessionStorage.setItem('bible_is_user_email', response.email);
-				sessionStorage.setItem('bible_is_user_name', response.name);
-				sessionStorage.setItem('bible_is_user_nickname', response.nickname);
-			}
+			return false;
 		}
+		yield put({
+			type: USER_LOGGED_IN,
+			userId: response.id,
+			userProfile: response,
+		});
+
+		if (stay) {
+			localStorage.setItem('bible_is_user_id', response.id);
+			localStorage.setItem('bible_is_user_email', response.email);
+			localStorage.setItem('bible_is_user_name', response.name);
+			localStorage.setItem('bible_is_user_nickname', response.nickname);
+		} else {
+			sessionStorage.setItem('bible_is_user_id', response.id);
+			sessionStorage.setItem('bible_is_user_email', response.email);
+			sessionStorage.setItem('bible_is_user_name', response.name);
+			sessionStorage.setItem('bible_is_user_nickname', response.nickname);
+		}
+		return true;
 	} catch (err) {
 		if (process.env.NODE_ENV === 'development') {
 			console.error(err); // eslint-disable-line no-console
 		}
-		yield put({
-			type: LOGIN_ERROR,
-			message: 'Invalid credentials, please try again.',
-		});
+		yield put({ type: LOGIN_ERROR, message: authErrorMessage(err) });
+		return false;
 	}
 }
 
@@ -214,11 +220,21 @@ export function* sendResetPassword({ password, userAccessToken, email }) {
 			},
 		);
 
-		yield put({
-			type: USER_LOGGED_IN,
-			userId: response.id,
-			userProfile: response,
+		// The reset answer carries no user token, and a session needs one: sign
+		// in with the new password, which keeps the token like any sign-in
+		const signedIn = yield call(sendLoginForm, {
+			email: response.email || email,
+			password,
+			stay: false,
 		});
+		if (!signedIn) {
+			// The new password is set; only the sign-in after it failed
+			yield put({
+				type: RESET_PASSWORD_ERROR,
+				message: 'Your password was changed. Please sign in.',
+			});
+			return;
+		}
 		document.cookie = `bible_is_email=${response.email};path=/`;
 		document.cookie = `bible_is_name=${response.name};path=/`;
 		document.cookie = `bible_is_first_name=${response.first_name};path=/`;
@@ -226,11 +242,7 @@ export function* sendResetPassword({ password, userAccessToken, email }) {
 		if (process.env.NODE_ENV === 'development') {
 			console.warn('error in reset password', err); // eslint-disable-line no-console
 		}
-		yield put({
-			type: RESET_PASSWORD_ERROR,
-			message:
-				'There was a problem resetting your password. Please try again or contact support.',
-		});
+		yield put({ type: RESET_PASSWORD_ERROR, message: authErrorMessage(err) });
 	}
 }
 
@@ -277,10 +289,7 @@ export function* resetPassword({ email }) {
 		if (process.env.NODE_ENV === 'development') {
 			console.error(err); // eslint-disable-line no-console
 		}
-		yield put({
-			type: RESET_PASSWORD_ERROR,
-			message: 'There was a problem sending your email. Please try again. ',
-		});
+		yield put({ type: RESET_PASSWORD_ERROR, message: authErrorMessage(err) });
 	}
 }
 
@@ -303,6 +312,10 @@ export function* deleteUser({ userId }) {
 }
 
 export function* socialMediaLogin({ driver }) {
+	// Only the providers the site offers ever go into a URL
+	if (!isSocialProvider(driver)) {
+		return;
+	}
 	const params = {
 		project_id: process.env.NOTES_PROJECT_ID,
 	};
@@ -324,6 +337,17 @@ export function* socialMediaLogin({ driver }) {
 	}
 }
 
+// Revokes the user token at the API and clears the session cookies
+export function* signOut() {
+	try {
+		yield call(apiProxy.post, '/logout');
+	} catch (err) {
+		if (process.env.NODE_ENV === 'development') {
+			console.error(err); // eslint-disable-line no-console
+		}
+	}
+}
+
 // Individual exports for testing
 export default function* defaultSaga() {
 	yield all([
@@ -336,5 +360,6 @@ export default function* defaultSaga() {
 		takeLatest(UPDATE_EMAIL, updateEmail),
 		takeLatest(SOCIAL_MEDIA_LOGIN, socialMediaLogin),
 		takeLatest(CHANGE_PICTURE, changePicture),
+		takeLatest(LOG_OUT, signOut),
 	]);
 }

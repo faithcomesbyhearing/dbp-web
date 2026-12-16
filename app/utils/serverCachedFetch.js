@@ -8,6 +8,7 @@
 const { LRUCache } = require('lru-cache');
 const { retryAxiosCall } = require('./retryableRequest.js');
 const { getCacheTTL, ENV } = require('./environmentConfig.js');
+const { redactUrl } = require('./redactUrl.js');
 
 // Server-side cache with 5 minutes TTL in prod, 1 second for development/newdata environments
 const cache = new LRUCache({
@@ -42,7 +43,7 @@ async function serverCachedFetch(options = {}, useCache = true) {
 		// If request fails, throw error
 		if (process.env.APP_ENV === ENV.DEVELOPMENT || process.env.APP_ENV === ENV.NEWDATA) {
 			// eslint-disable-next-line no-console
-			console.error('[API Error]', url, error.message);
+			console.error('[API Error]', redactUrl(url), error.message);
 		}
 		throw error;
 	}

@@ -301,6 +301,7 @@ export class Profile extends React.PureComponent {
 							popupOpen={popupOpen}
 							popupCoords={popupCoords}
 							openPopup={this.openPopup}
+							errorMessage={this.props.profile.passwordResetError}
 						/>
 					) : (
 						this.accountOptions

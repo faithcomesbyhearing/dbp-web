@@ -127,16 +127,46 @@ export function* getChapterForNote({ note }) {
 	}
 }
 
+/**
+ * The verses a colour change sends with the colour. The API's update sets the
+ * verse from verse_sequence, or else verse_start, so a colour sent alone moves
+ * the highlight to verse 0. The API lists a highlight with its verse_sequence
+ * as verse_start and its stored verse_start as verse_start_alt (the same for
+ * verse_end and verse_end_alt).
+ * @param {object} highlight - the highlight as the API listed it
+ * @returns {object|null} - null when the highlight has no verse to send
+ */
+export function highlightVerses(highlight) {
+	if (!highlight || !highlight.verse_start) {
+		return null;
+	}
+	return {
+		verse_start: highlight.verse_start_alt || highlight.verse_start,
+		verse_end: highlight.verse_end_alt || highlight.verse_end || undefined,
+		verse_sequence: highlight.verse_start,
+	};
+}
+
 export function* updateHighlight({
 	userId,
 	id,
 	color,
+	highlight,
 	bible,
 	book,
 	chapter,
 	limit,
 	page,
 }) {
+	const verses = highlightVerses(highlight);
+	if (!verses) {
+		// Never send the colour alone: it would move the highlight to verse 0
+		if (process.env.NODE_ENV === 'development') {
+			console.error('No verses for highlight', id); // eslint-disable-line no-console
+		}
+		return;
+	}
+
 	try {
 		const response = yield call(
 			apiProxy.put,
@@ -146,6 +176,7 @@ export function* updateHighlight({
 				pretty: true,
 				project_id: process.env.NOTES_PROJECT_ID,
 				highlighted_color: color,
+				...verses,
 			},
 		);
 

@@ -19,6 +19,7 @@
  */
 
 import request from './request';
+import runsInBrowser from './runsInBrowser';
 
 const API_PREFIX = '/api';
 
@@ -69,7 +70,7 @@ const extractFilepath = (url) => {
  */
 const buildProxyUrl = (path) => {
 	// Check if running on client-side
-	if (typeof window !== 'undefined') {
+	if (runsInBrowser()) {
 		// console.log('Building proxy URL client side on:', path);
 		const protocol = window.location.protocol;
 		const host = window.location.host;
@@ -77,6 +78,34 @@ const buildProxyUrl = (path) => {
 	}
 	// Server-side: return relative URL
 	return path;
+};
+
+/**
+ * The proxy's own path for an API endpoint, with its query string
+ * E.g. ('/arclight/jesus-film', { arclight_id: 529 }) → /api/arclight/jesus-film?arclight_id=529
+ * @param {string} endpoint - API endpoint (e.g., '/bibles')
+ * @param {Object} params - Query parameters (optional)
+ * @returns {string} - The path under /api
+ */
+const proxyPath = (endpoint, params = {}) =>
+	`${API_PREFIX}${endpoint}${buildQueryString(params)}`;
+
+/**
+ * The URL a request is sent to. In the browser it is the page's own host
+ * (buildProxyUrl). On the server (getInitialProps on a direct page load) axios
+ * cannot resolve a relative URL, so the request goes to this server's own /api
+ * proxy on the loopback address. Only the /api path is used, so the API key
+ * stays in the proxy as in the browser, and the result is never sent to the
+ * browser (buildProxyUrl still gives the browser relative URLs).
+ * @param {string} path - The proxy path (e.g., '/api/bibles')
+ * @returns {string}
+ */
+const buildRequestUrl = (path) => {
+	if (runsInBrowser()) {
+		return buildProxyUrl(path);
+	}
+	const port = process.env.PORT || 3000;
+	return `http://127.0.0.1:${port}${path}`;
 };
 
 /**
@@ -89,7 +118,7 @@ const get = async (endpoint, params = {}) => {
 	try {
 		const queryString = buildQueryString(params);
 		const relativePath = `${API_PREFIX}${endpoint}${queryString}`;
-		const url = buildProxyUrl(relativePath);
+		const url = buildRequestUrl(relativePath);
 
 		return request(url);
 	} catch (error) {
@@ -110,7 +139,7 @@ const post = async (endpoint, data = {}, params = {}) => {
 	try {
 		const queryString = buildQueryString(params);
 		const relativePath = `${API_PREFIX}${endpoint}${queryString}`;
-		const url = buildProxyUrl(relativePath);
+		const url = buildRequestUrl(relativePath);
 
 		if (process.env.NODE_ENV === 'development') {
 			// eslint-disable-next-line no-console
@@ -137,7 +166,7 @@ const put = async (endpoint, data = {}, params = {}) => {
 	try {
 		const queryString = buildQueryString(params);
 		const relativePath = `${API_PREFIX}${endpoint}${queryString}`;
-		const url = buildProxyUrl(relativePath);
+		const url = buildRequestUrl(relativePath);
 
 		if (process.env.NODE_ENV === 'development') {
 			// eslint-disable-next-line no-console
@@ -163,7 +192,7 @@ const remove = async (endpoint, params = {}) => {
 	try {
 		const queryString = buildQueryString(params);
 		const relativePath = `${API_PREFIX}${endpoint}${queryString}`;
-		const url = buildProxyUrl(relativePath);
+		const url = buildRequestUrl(relativePath);
 
 		if (process.env.NODE_ENV === 'development') {
 			// eslint-disable-next-line no-console
@@ -186,4 +215,5 @@ export default {
 	delete: remove,
 	extractFilepath,
 	buildProxyUrl,
+	proxyPath,
 };

@@ -56,6 +56,28 @@ describe('<MyNotes /> container', () => {
 		);
 		expect(asFragment()).toMatchSnapshot();
 	});
+	it('passes the highlight being edited with its new colour', () => {
+		const updateHighlight = jest.fn();
+		const myNotes = new MyNotes({
+			...props,
+			sectionType: 'highlights',
+			updateHighlight,
+		});
+		myNotes.setState = jest.fn();
+		myNotes.state = {
+			...myNotes.state,
+			selectedId: highlights[1].id,
+			selectedColor: highlights[1].highlighted_color,
+		};
+
+		myNotes.handlePickedColor({ color: 'rgba(173,221,121,0.7)' });
+
+		expect(updateHighlight).toHaveBeenCalledWith({
+			color: 'rgba(173,221,121,0.7)',
+			id: highlights[1].id,
+			highlight: highlights[1],
+		});
+	});
 	it('should match snapshot with page selector open', () => {
 		const { asFragment } = render(<MyNotes {...props} pageSelectorState />);
 		expect(asFragment()).toMatchSnapshot();
