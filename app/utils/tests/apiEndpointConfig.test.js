@@ -50,6 +50,10 @@ const ALLOWED_REQUESTS = [
 		'/bible/filesets/:fileset_id/:file_id/:stream_file',
 	],
 	[
+		'/bible/filesets/BFBCOVS2DV/C01-1-1-1/COVENANT_SEGMENT%2001_Bareli_Maharashtra_Pauri_av360p.m3u8?verse_end=1&verse_start=1',
+		'/bible/filesets/:fileset_id/:file_id/:stream_file',
+	],
+	[
 		'/countries?has_filesets=true&include_languages=true',
 		'/countries',
 	],
@@ -310,6 +314,11 @@ const TRICK_REQUESTS = [
 	'/bible/filesets/ENGESVP2DV/MRK-1-1-17/x..m3u8',
 	'/bible/filesets/ENGESVP2DV/../../users/1',
 	'/bible/filesets/ENGESVP2DV/MRK-1-1-17/%2e%2e%2fplaylist.m3u8',
+	'/bible/filesets/ENGESVP2DV/MRK%201/playlist.m3u8',
+	'/bible/filesets/ENGESVP2DV/MRK-1-1-17/name%2Fpart.m3u8',
+	'/bible/filesets/ENGESVP2DV/MRK-1-1-17/name%2520part.m3u8',
+	'/bible/filesets/ENGESVP2DV/MRK-1-1-17/name%20..m3u8',
+	'/bibles/ENG%20ESV',
 ];
 
 // User-route tricks, tried with every method
