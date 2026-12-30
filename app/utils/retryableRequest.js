@@ -9,6 +9,31 @@ const { redactUrl } = require('./redactUrl.js');
 // Retry-able error codes
 const RETRYABLE_ERROR_CODES = ['ETIMEDOUT', 'ECONNRESET', 'ENOTFOUND'];
 
+// How long an unused connection stays open. Shorter than the usual 60 seconds
+// at the other end, so that we don't reuse one the API is about to close.
+const IDLE_CONNECTION_MS = 15000;
+const MAX_IDLE_CONNECTIONS = 100;
+
+let httpsAgent;
+
+/**
+ * The one connection agent for all requests. An agent keeps its connections
+ * open for reuse, so a new agent for each request would never reuse any and
+ * would leave one open connection behind every time.
+ * @returns {object|undefined} - The shared https agent (undefined without require)
+ */
+function getHttpsAgent() {
+	if (!httpsAgent && typeof require !== 'undefined') {
+		httpsAgent = new (require('https').Agent)({
+			keepAlive: true,
+			timeout: IDLE_CONNECTION_MS,
+			maxFreeSockets: MAX_IDLE_CONNECTIONS,
+			family: 4, // Force IPv4
+		});
+	}
+	return httpsAgent;
+}
+
 /**
  * Shared axios configuration for all requests
  * @param {object} options - Additional axios options
@@ -26,13 +51,7 @@ function getAxiosConfig(options = {}) {
 			'Connection': 'keep-alive',
 			...options?.headers,
 		},
-		httpsAgent: typeof require !== 'undefined'
-			? new (require('https').Agent)({
-					keepAlive: true,
-					timeout: 60000,
-					family: 4, // Force IPv4
-				})
-			: undefined,
+		httpsAgent: getHttpsAgent(),
 	};
 }
 
