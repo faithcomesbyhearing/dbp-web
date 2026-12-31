@@ -10,6 +10,7 @@
  *   - Parameter segment: '/bibles/:bible_id' (matches /bibles/ENGESV)
  *   - Each parameter has a format (see PARAMETER_FORMATS); a parameter not
  *     listed there must be a plain id (letters, digits, '_' and '-')
+ *   - Stream filenames may also contain URL-encoded spaces (%20)
  *
  * Settings per route:
  *   - cacheable: false turns off the server cache and the Cache-Control header
@@ -286,7 +287,7 @@ const PARAMETER_FORMATS = {
 	book_id: /^[A-Za-z0-9]{1,8}$/,
 	chapter: /^[0-9]{1,4}$/,
 	// a stream file named in a playlist, for example ENGESVN2DA_MAT_001-64kbps.m3u8
-	stream_file: /^[A-Za-z0-9_-]{1,128}(\.[A-Za-z0-9_-]{1,16})*$/,
+	stream_file: /^(?:[A-Za-z0-9_-]|%20){1,128}(\.(?:[A-Za-z0-9_-]|%20){1,16})*$/,
 };
 
 // Names the browser may send as query parameters or body fields: letters,
@@ -332,12 +333,13 @@ function isForwardableParam(name) {
 // on a sign-in (session: 'start') request.
 const STAY_SIGNED_IN_PARAM = 'stay_signed_in';
 
-// Characters allowed anywhere in a request path. Everything else, including
-// '%' (so no encoded characters at all), '\\', ':' and whitespace, is refused.
-const PATH_CHARACTERS = /^[A-Za-z0-9/._-]+$/;
+// Percent signs are checked per segment below; only %20 in a stream filename
+// is allowed by the matching route.
+const PATH_CHARACTERS = /^[A-Za-z0-9/._%-]+$/;
 // One path segment: a name, optionally with dot-separated parts. Rules out
 // empty segments ('//', a trailing '/'), '.' and '..', and leading or doubled dots.
 const SEGMENT = /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/;
+const STREAM_SEGMENT = /^(?:[A-Za-z0-9_-]|%20)+(\.(?:[A-Za-z0-9_-]|%20)+)*$/;
 
 function segmentMatches(patternSegment, segment) {
 	if (!patternSegment.startsWith(':')) {
@@ -350,9 +352,9 @@ function segmentMatches(patternSegment, segment) {
 
 /**
  * Splits a path into its segments if it is a clean, absolute path, or returns
- * null. A clean path is already decoded and normalised: it has no encoded
- * characters, no '.' or '..' segments, no empty segments and no backslashes,
- * so the path that is checked is exactly the path that is sent upstream.
+ * null. A clean path is normalised: only the final segment may contain encoded
+ * spaces, and there are no '.' or '..' segments, empty segments or backslashes.
+ * Route matching restricts encoded spaces to stream filenames.
  * @param {string} path - The API path (e.g., '/bibles/ENGESV')
  * @returns {string[]|null}
  */
@@ -364,7 +366,13 @@ function cleanSegments(path) {
 		return null;
 	}
 	const segments = path.split('/').slice(1);
-	if (!segments.every((segment) => SEGMENT.test(segment))) {
+	if (
+		!segments.every(
+			(segment, index) =>
+				SEGMENT.test(segment) ||
+				(index === segments.length - 1 && STREAM_SEGMENT.test(segment)),
+		)
+	) {
 		return null;
 	}
 	// The same path after URL normalisation; with the rules above they are

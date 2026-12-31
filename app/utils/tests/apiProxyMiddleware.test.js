@@ -146,6 +146,19 @@ describe('apiProxyMiddleware', () => {
 				'attachment; filename="MRK.m3u8"',
 			);
 		});
+
+		it('forwards a Covenant stream filename with its encoded space intact', async () => {
+			const { middleware, fetchUpstream } = createProxy();
+			const res = await send(
+				middleware,
+				'/bible/filesets/BFBCOVS2DV/C01-1-1-1/COVENANT_SEGMENT%2001_Bareli_Maharashtra_Pauri_av360p.m3u8?verse_end=1&verse_start=1',
+			);
+
+			expect(fetchUpstream.mock.calls[0][0].url).toBe(
+				'http://api.test/bible/filesets/BFBCOVS2DV/C01-1-1-1/COVENANT_SEGMENT%2001_Bareli_Maharashtra_Pauri_av360p.m3u8?verse_end=1&verse_start=1&key=test-key&v=4',
+			);
+			expect(res.statusCode).toBe(200);
+		});
 	});
 
 	describe('refused requests', () => {
