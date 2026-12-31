@@ -1,7 +1,7 @@
 /**
  * Server-side cached fetch with retry logic
  * Designed for use in nextServer.js API proxy middleware
- * Returns full response object including headers
+ * Returns the response's status, headers and data
  * Uses shared retry logic from retryableRequest.js
  */
 
@@ -10,18 +10,25 @@ const { retryAxiosCall } = require('./retryableRequest.js');
 const { getCacheTTL, ENV } = require('./environmentConfig.js');
 const { redactUrl } = require('./redactUrl.js');
 
+// Limit for all cached answers together, in characters of JSON. An answer larger
+// than this is not cached.
+const CACHE_MAX_SIZE = 50 * 1024 * 1024;
+
 // Server-side cache with 5 minutes TTL in prod, 1 second for development/newdata environments
 const cache = new LRUCache({
 	max: 500,
+	maxSize: CACHE_MAX_SIZE,
+	sizeCalculation: (answer, url) =>
+		String(url).length + (JSON.stringify(answer.data) || '').length + 1,
 	ttl: getCacheTTL(),
 });
 
 /**
- * Server-side cached fetch that returns full response object
+ * Server-side cached fetch that returns the parts of the response the site uses
  * @param {string} url - The URL to fetch
  * @param {object} options - Axios options
  * @param {boolean} useCache - Whether to use caching (default: true)
- * @returns {Promise<object>} - Full axios response object with data, headers, status, etc.
+ * @returns {Promise<object>} - { status, statusText, headers, data }
  */
 async function serverCachedFetch(options = {}, useCache = true) {
 	const url = options.url;
@@ -34,11 +41,14 @@ async function serverCachedFetch(options = {}, useCache = true) {
 	}
 
 	try {
-		const response = await retryAxiosCall(options);
+		// Not the whole axios response: it also holds the request and its connection,
+		// which would stay in memory as long as the cached answer
+		const { status, statusText, headers, data } = await retryAxiosCall(options);
+		const answer = { status, statusText, headers, data };
 		if (useCache) {
-			cache.set(url, response);
+			cache.set(url, answer);
 		}
-		return response;
+		return answer;
 	} catch (error) {
 		// If request fails, throw error
 		if (process.env.APP_ENV === ENV.DEVELOPMENT || process.env.APP_ENV === ENV.NEWDATA) {
@@ -62,6 +72,7 @@ function clearCache(url) {
 }
 
 module.exports = {
+	CACHE_MAX_SIZE,
 	serverCachedFetch,
 	clearCache,
 };
